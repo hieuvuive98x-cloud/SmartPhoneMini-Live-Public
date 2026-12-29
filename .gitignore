@@ -1,0 +1,8 @@
+build/
+managed_components/
+sdkconfig
+sdkconfig.old
+simulator/deps/
+simulator/build/
+simulator/sim_fs/
+simulator/test_*.js

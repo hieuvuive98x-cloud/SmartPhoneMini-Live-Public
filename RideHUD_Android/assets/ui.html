@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>SmartPhoneMini RideHUD</title>
+<style>
+  :root {
+    --bg: #07101f; --card: #0f1d36; --border: #203b66;
+    --accent: #38b6ff; --green: #30d158; --red: #ff453a; --orange: #ff9f0a;
+    --txt: #eef6ff; --dim: #8aa4c8;
+  }
+  * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  html, body { margin: 0; padding: 0; max-width: 100%; overflow-x: hidden; background: var(--bg); color: var(--txt); }
+  body { padding: 12px; padding-bottom: 24px; }
+  h1 { margin: 0 0 2px; font-size: 18px; display: flex; align-items: center; gap: 6px; }
+  .sub { color: var(--dim); font-size: 11px; margin-bottom: 10px; line-height: 1.35; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 11px; margin-bottom: 10px; }
+  .title { font-weight: 700; font-size: 13px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: nowrap; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .stat { background: #091428; border: 1px solid #1a3054; border-radius: 10px; padding: 7px 4px; text-align: center; }
+  .stat .v { font-size: 19px; font-weight: 700; color: var(--accent); }
+  .stat .k { font-size: 10px; color: var(--dim); margin-top: 1px; }
+  button {
+    border: none; border-radius: 10px; padding: 10px 8px; font-size: 12px; font-weight: 700;
+    color: #fff; background: #1d3966; width: 100%; active-opacity: 0.8;
+  }
+  button:active { opacity: 0.75; }
+  button.primary { background: linear-gradient(135deg, #0a84ff, #38b6ff); }
+  button.green { background: #1f8f3f; }
+  button.danger { background: #b82923; }
+  button.warn { background: #b86c08; }
+  input, select {
+    width: 100%; min-width: 0; background: #091428; border: 1px solid var(--border); border-radius: 10px;
+    color: var(--txt); padding: 9px 10px; font-size: 13px; outline: none;
+  }
+  .badge {
+    display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    background: #1a2944; color: var(--dim);
+  }
+  .badge.ok { background: rgba(48,209,88,.22); color: var(--green); }
+  .badge.err { background: rgba(255,69,58,.22); color: var(--red); }
+  .badge.info { background: rgba(56,182,255,.22); color: var(--accent); }
+  .list-item {
+    background: #091428; border: 1px solid #1e3557; border-radius: 10px; padding: 8px 10px;
+    margin-top: 6px; font-size: 12px;
+  }
+  .list-item b { color: #fff; display: block; font-size: 13px; }
+  .list-item span { color: var(--dim); font-size: 11px; }
+  .navbox {
+    background: #091428; border: 1px solid var(--accent); border-radius: 10px;
+    padding: 8px 10px; margin-top: 8px; font-size: 12px; line-height: 1.4;
+  }
+  #previewCanvas {
+    width: 100%; height: 145px; background: #060f1e; border: 1px solid #1e3557;
+    border-radius: 10px; margin-top: 8px; display: block;
+  }
+  .log {
+    font-family: monospace; font-size: 10px; color: var(--dim);
+    max-height: 100px; overflow-y: auto; background: #050b16; border-radius: 8px; padding: 7px;
+    white-space: pre-wrap; word-break: break-word;
+  }
+</style>
+</head>
+<body>
+  <h1>🧭 SmartPhoneMini RideHUD</h1>
+  <div class="sub">App Android gốc · Kết nối <b>Bluetooth BLE</b> tới ESP32-S3 thật hoặc <b>Giả lập</b> · Chia sẻ GPS thật, đồng bộ Thời tiết & Điều khiển Bản đồ</div>
+
+  <!-- 1. KET NOI BLE & GIA LAP -->
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px;flex-wrap:wrap">
+      <span id="bBle" class="badge">BLE: Chưa nối</span>
+      <span id="bSim" class="badge">Giả lập: Tắt</span>
+      <span id="bGps" class="badge">GPS: Chờ</span>
+    </div>
+    <div class="grid2" style="margin-bottom:6px">
+      <button class="primary" onclick="doBleScan()">🔵 Quét & Nối ESP32</button>
+      <button class="green" id="btnGps" onclick="toggleGps()">📍 Bật GPS thật</button>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <input id="simAddr" value="127.0.0.1:8765" placeholder="IP giả lập (vd 127.0.0.1:8765)">
+      <button id="btnSimConn" class="primary" style="width:auto;white-space:nowrap;padding:9px 12px" onclick="toggleSim()">Nối Giả lập</button>
+    </div>
+    <div id="bleList"></div>
+  </div>
+
+  <!-- 2. NHAP NOI DEN & DAN DUONG -->
+  <div class="card">
+    <div class="title"><span>🗺️ Nhập nơi đến & Vẽ hành trình lên ESP32</span></div>
+    <div class="row">
+      <input id="destInput" placeholder="Nhập nơi đến (vd: Gia Nghĩa, Chợ Bến Thành...)" onkeydown="if(event.key==='Enter')doSearch()">
+      <button class="green" style="width:auto;white-space:nowrap;padding:9px 14px" onclick="doSearch()">Tìm</button>
+    </div>
+    <div id="placeList"></div>
+    <div id="navBox" class="navbox" style="display:none"></div>
+    <canvas id="previewCanvas" width="320" height="145"></canvas>
+    <div class="grid2" style="margin-top:8px">
+      <button class="warn" id="btnDrive" onclick="B.toggleSimDrive()">▶ Chạy thử dọc đường</button>
+      <button class="danger" onclick="B.clearRoute()">🗑 Xóa đường & vết đi</button>
+    </div>
+  </div>
+
+  <!-- 3. DIEU KHIEN BAN DO ESP32 TU XA -->
+  <div class="card">
+    <div class="title">
+      <span>🎮 Điều khiển Bản đồ ESP32 từ xa</span>
+      <select id="limSel" style="width:auto;padding:4px 8px;font-size:11px" onchange="B.setLimit(Number(this.value))">
+        <option value="0">Tắt MAX</option>
+        <option value="40">MAX 40</option>
+        <option value="50" selected>MAX 50</option>
+        <option value="60">MAX 60</option>
+        <option value="80">MAX 80</option>
+      </select>
+    </div>
+    <div class="grid4">
+      <button onclick="B.sendCmd('zoom_in')">➕ Phóng to</button>
+      <button onclick="B.sendCmd('zoom_out')">➖ Thu nhỏ</button>
+      <button onclick="B.sendCmd('theme')">👁 Tối/Sáng</button>
+      <button class="green" onclick="B.sendCmd('lock_gps')">🎯 Khóa GPS</button>
+    </div>
+    <div class="grid3">
+      <div class="stat"><div class="v" id="stSpd">0</div><div class="k">km/h</div></div>
+      <div class="stat"><div class="v" id="stHdg">0°</div><div class="k">Hướng</div></div>
+      <div class="stat"><div class="v" id="stAcc">--</div><div class="k">Sai số (m)</div></div>
+    </div>
+    <div id="stLoc" style="margin-top:7px;font-size:11px;color:var(--dim)">Vị trí: Chưa có GPS</div>
+  </div>
+
+  <!-- 4. NHAT KY -->
+  <div class="card" style="margin-bottom:0">
+    <div class="title">
+      <span>📟 Nhật ký kết nối thật</span>
+      <button style="width:auto;padding:3px 9px;font-size:11px" onclick="document.getElementById('logBox').textContent=''">Xóa</button>
+    </div>
+    <div id="logBox" class="log">App đã sẵn sàng. Bấm "Bật GPS thật" và "Quét & Nối ESP32" (hoặc "Nối Giả lập").</div>
+  </div>
+
+<script>
+const B = window.AndroidBridge || {
+  requestPerms(){}, bleScan(){}, bleConnect(){}, bleDisconnect(){},
+  simConnect(){}, simDisconnect(){}, startGps(){}, stopGps(){},
+  searchPlaces(){}, routeTo(){}, toggleSimDrive(){}, clearRoute(){},
+  setLimit(){}, sendCmd(){}
+};
+const $ = id => document.getElementById(id);
+let curState = {};
+
+function doBleScan() {
+  $('bleList').innerHTML = '';
+  B.requestPerms();
+  B.bleScan();
+}
+function toggleGps() {
+  if (curState.gpsActive) B.stopGps();
+  else { B.requestPerms(); B.startGps(); }
+}
+function toggleSim() {
+  if (curState.simConnected) B.simDisconnect();
+  else B.simConnect($('simAddr').value.trim() || '127.0.0.1:8765');
+}
+function doSearch() {
+  const q = $('destInput').value.trim();
+  if (!q) return;
+  $('placeList').innerHTML = '<div class="list-item"><span>Đang tìm địa điểm...</span></div>';
+  B.searchPlaces(q);
+}
+function pickPlace(lat, lon, name) {
+  $('placeList').innerHTML = '';
+  B.routeTo(lat, lon, name);
+}
+
+window.onNativeBleDevice = function(name, addr, rssi) {
+  const div = document.createElement('div');
+  div.className = 'list-item';
+  div.innerHTML = `<b>🔵 ${name} (${rssi} dBm)</b><span>${addr} · Chạm để kết nối</span>`;
+  div.onclick = () => B.bleConnect(addr);
+  $('bleList').appendChild(div);
+};
+
+window.onNativePlaces = function(jsonStr) {
+  const arr = JSON.parse(jsonStr);
+  const box = $('placeList');
+  box.innerHTML = '';
+  if (!arr.length) {
+    box.innerHTML = '<div class="list-item"><span>Không tìm thấy địa điểm nào. Hãy thử gõ tên huyện/tỉnh rõ hơn.</span></div>';
+    return;
+  }
+  arr.forEach(p => {
+    const d = document.createElement('div');
+    d.className = 'list-item';
+    d.innerHTML = `<b>📍 ${p.name}</b><span>${p.sub || (p.lat.toFixed(4)+', '+p.lon.toFixed(4))}</span>`;
+    d.onclick = () => pickPlace(p.lat, p.lon, p.name);
+    box.appendChild(d);
+  });
+};
+
+window.onNativeLog = function(msg) {
+  const el = $('logBox');
+  const ts = new Date().toTimeString().slice(0,8);
+  el.textContent = `[${ts}] ${msg}\n` + el.textContent.slice(0, 1500);
+};
+
+window.onNativeState = function(jsonStr) {
+  const s = JSON.parse(jsonStr);
+  curState = s;
+
+  const bb = $('bBle');
+  bb.textContent = 'BLE: ' + (s.bleName || 'Chưa nối');
+  bb.className = 'badge ' + (s.bleState === 'ok' ? 'ok' : s.bleState === 'err' ? 'err' : s.bleState === 'scan' ? 'info' : '');
+
+  const bs = $('bSim');
+  bs.textContent = s.simConnected ? ('Giả lập: ĐÃ NỐI') : 'Giả lập: Tắt';
+  bs.className = 'badge ' + (s.simConnected ? 'info' : '');
+  $('btnSimConn').textContent = s.simConnected ? 'Ngắt Giả lập' : 'Nối Giả lập';
+  $('btnSimConn').className = s.simConnected ? 'danger' : 'primary';
+
+  const bg = $('bGps');
+  bg.textContent = s.simDriving ? 'GPS: Chạy thử' : (s.hasGps ? 'GPS: THẬT' : (s.gpsActive ? 'GPS: Đang bắt' : 'GPS: Tắt'));
+  bg.className = 'badge ' + (s.simDriving ? 'info' : s.hasGps ? 'ok' : '');
+  $('btnGps').textContent = s.gpsActive ? '📍 Đang bật GPS' : '📍 Bật GPS thật';
+  $('btnDrive').textContent = s.simDriving ? '⏹ Dừng chạy thử' : '▶ Chạy thử dọc đường';
+
+  $('stSpd').textContent = s.spd || 0;
+  $('stHdg').textContent = (s.hdg || 0) + '°';
+  $('stAcc').textContent = s.acc ? s.acc : '--';
+  $('stLoc').textContent = s.hasGps
+    ? `Vị trí: ${s.lat.toFixed(5)}, ${s.lon.toFixed(5)} · ${s.road || ''}${s.city ? ' (' + s.city + ')' : ''}`
+    : 'Vị trí: Chưa có GPS';
+
+  const nb = $('navBox');
+  if (s.summary || s.nav) {
+    nb.style.display = '';
+    nb.innerHTML = `${s.summary ? '<div><b>'+s.summary+'</b></div>' : ''}${s.nav ? '<div>🧭 '+s.nav+(s.dist?' ('+s.dist+')':'')+'</div>' : ''}`;
+  } else {
+    nb.style.display = 'none';
+  }
+  drawPreview(s);
+};
+
+function drawPreview(s) {
+  const cv = $('previewCanvas'), ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+  ctx.fillStyle = '#060f1e'; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#112442'; ctx.lineWidth = 1;
+  for (let x = 0; x < W; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = 0; y < H; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+  const rt = s.route || [], tr = s.trail || [];
+  const all = [...rt, ...tr];
+  if (s.hasGps) all.push([s.lat, s.lon]);
+  if (!all.length) {
+    ctx.fillStyle = '#6c8ab0'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Bật GPS & nhập nơi đến để vẽ tuyến đường', W/2, H/2);
+    return;
+  }
+  let minLa = 90, maxLa = -90, minLo = 180, maxLo = -180;
+  for (const [la, lo] of all) {
+    if (la < minLa) minLa = la; if (la > maxLa) maxLa = la;
+    if (lo < minLo) minLo = lo; if (lo > maxLo) maxLo = lo;
+  }
+  const pad = 0.0008, spLa = Math.max(maxLa - minLa, pad), spLo = Math.max(maxLo - minLo, pad);
+  const toXY = (la, lo) => [18 + ((lo - minLo) / spLo) * (W - 36), H - 16 - ((la - minLa) / spLa) * (H - 32)];
+
+  if (rt.length >= 2) {
+    ctx.strokeStyle = '#00f0af'; ctx.lineWidth = 3.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    rt.forEach(([la, lo], i) => { const [x, y] = toXY(la, lo); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+    ctx.stroke();
+    const [dx, dy] = toXY(...rt[rt.length - 1]);
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(dx, dy, 6, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#ff3b30'; ctx.beginPath(); ctx.arc(dx, dy, 4, 0, Math.PI*2); ctx.fill();
+  }
+  if (tr.length >= 2) {
+    ctx.strokeStyle = '#ffb21e'; ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    tr.forEach(([la, lo], i) => { const [x, y] = toXY(la, lo); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+    ctx.stroke();
+  }
+  if (s.hasGps) {
+    const [gx, gy] = toXY(s.lat, s.lon);
+    ctx.fillStyle = '#38b6ff'; ctx.beginPath(); ctx.arc(gx, gy, 6, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(gx, gy, 2.5, 0, Math.PI*2); ctx.fill();
+  }
+}
+drawPreview({});
+</script>
+</body>
+</html>

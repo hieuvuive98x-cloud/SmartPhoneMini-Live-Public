@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>SmartPhoneMini-Live — Native LVGL 9.6.1 Simulator</title>
+<style>
+  :root { --bg:#090d16; --panel:#121826; --panel2:#182234; --border:#26334c; --text:#e8eef8; --muted:#8b9bb8; --accent:#38bdf8; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; max-width: 100%; overflow-x: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 13px;
+  }
+  .topbar {
+    position: sticky; top: 0; z-index: 20; background: rgba(9,13,22,0.95); backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border); padding: 8px 10px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px;
+  }
+  .brand { font-weight: 800; font-size: 13.5px; display: flex; align-items: center; gap: 6px; }
+  .badge { font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 99px; background: linear-gradient(135deg,#059669,#2563eb); color: #fff; }
+  .pills { display: flex; flex-wrap: wrap; gap: 4px; }
+  .pill { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 99px; background: var(--panel2); border: 1px solid var(--border); color: var(--muted); }
+  .pill.ok { border-color: #22c55e; color: #4ade80; background: rgba(34,197,94,0.12); }
+  .pill.warn { border-color: #f59e0b; color: #fbbf24; background: rgba(245,158,11,0.12); }
+  .pill.err { border-color: #ef4444; color: #f87171; background: rgba(239,68,68,0.12); }
+
+  .wrap { width: 100%; max-width: 980px; margin: 0 auto; padding: 8px; display: grid; grid-template-columns: 356px 1fr; gap: 10px; align-items: start; }
+  @media (max-width: 780px) { .wrap { grid-template-columns: 1fr; padding: 6px; } }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 10px; width: 100%; min-width: 0; }
+  .pcb {
+    width: 100%; background: linear-gradient(160deg,#1a202c,#0d1118); border: 2px solid #2b3548;
+    border-radius: 16px; padding: 10px; display: flex; flex-direction: column; align-items: center; gap: 8px;
+  }
+  .pcb-head { width: 100%; display: flex; justify-content: space-between; align-items: center; font-family: ui-monospace, monospace; font-size: 10px; color: #7e8da8; }
+  .led { width: 11px; height: 11px; border-radius: 50%; background: #111; border: 1px solid rgba(255,255,255,0.35); transition: .1s; }
+  .bezel { background: #020305; padding: 6px; border-radius: 10px; border: 1px solid #2e384b; max-width: 100%; position: relative; }
+  #fbCanvas {
+    display: block; border-radius: 4px; background: #000; touch-action: none; user-select: none; cursor: pointer;
+    image-rendering: pixelated; max-width: calc(100vw - 56px); height: auto;
+  }
+  .dim { position: absolute; inset: 6px; background: #000; pointer-events: none; border-radius: 4px; opacity: 0; transition: opacity .12s; }
+  .grid2 { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .btn {
+    background: #232d40; color: #e2ecff; border: 1px solid #3a4a68; border-radius: 8px;
+    padding: 7px 8px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  }
+  .btn:active { transform: translateY(1px); }
+  .btn.primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
+  .btn.ok { background: #15803d; border-color: #22c55e; color: #fff; }
+  .btn.warn { background: #b45309; border-color: #f59e0b; color: #fff; }
+  .btn.danger { background: #991b1b; border-color: #ef4444; color: #fff; }
+
+  .box { background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; padding: 9px; margin-bottom: 9px; }
+  .title { font-weight: 700; font-size: 12px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 6px; flex-wrap: wrap; }
+  .muted { color: var(--muted); font-size: 11px; }
+  .meters { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+  .meter { background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; }
+  .bar { height: 5px; background: #070b12; border-radius: 99px; overflow: hidden; margin-top: 4px; }
+  .bar-f { height: 100%; border-radius: 99px; transition: width .07s; }
+  .log { background: #06090f; border: 1px solid #1e293b; border-radius: 9px; padding: 7px; height: 220px; overflow-y: auto; font-family: ui-monospace, monospace; font-size: 10.5px; line-height: 1.4; word-break: break-word; }
+  .log-I { color: #4ade80; } .log-W { color: #fbbf24; } .log-E { color: #f87171; }
+  .chat-in { display: flex; gap: 6px; margin-top: 6px; }
+  .input { flex: 1; min-width: 0; background: #0a101d; border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 7px 8px; font-size: 12px; }
+  .toast { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%) translateY(10px); z-index: 99; background: #0f172a; color: #e2e8f0; border: 1px solid var(--accent); padding: 8px 12px; border-radius: 10px; font-size: 12px; opacity: 0; pointer-events: none; transition: .2s; max-width: 92vw; text-align: center; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <span>📱 SmartPhoneMini-Live</span>
+    <span class="badge">CODE C + LVGL 9.6.1 THẬT</span>
+  </div>
+  <div class="pills">
+    <span class="pill" id="pLink">LVGL: Đang nối...</span>
+    <span class="pill" id="pMic">Mic: Chưa bật</span>
+    <span class="pill" id="pLive">Gemini: Chờ</span>
+  </div>
+</div>
+
+<div class="wrap">
+  <!-- LEFT: REAL LVGL 9.6.1 RGB565 FRAMEBUFFER -->
+  <div class="card">
+    <div class="pcb">
+      <div class="pcb-head">
+        <span>LCDWIKI ES3C28P · <span id="resTxt">240×320</span></span>
+        <div style="display:flex;align-items:center;gap:5px;">
+          <span id="fpsTxt">0 fps</span>
+          <div class="led" id="rgbLed"></div>
+        </div>
+      </div>
+
+      <div class="bezel">
+        <canvas id="fbCanvas" width="240" height="320"></canvas>
+        <div class="dim" id="dimOverlay"></div>
+      </div>
+
+      <div class="grid2">
+        <button class="btn primary" onpointerdown="sendBoot(1)" onpointerup="sendBoot(0)" onpointerleave="sendBoot(0)">🔘 Nút BOOT (IO0)</button>
+        <button class="btn danger" onclick="restartFirmware()">↻ Reboot ESP32</button>
+      </div>
+      <div class="muted" style="text-align:center;">
+        👆 <b>Chạm & vuốt trực tiếp lên màn hình thật:</b> Vuốt lên mở khóa · Vuốt mép trên mở Control Center · Vuốt ngang chuyển trang!
+      </div>
+    </div>
+
+    <div class="meters">
+      <div class="meter">
+        <div class="muted" style="display:flex;justify-content:space-between;"><span>Mic 16kHz</span><span id="micTxt">0%</span></div>
+        <div class="bar"><div class="bar-f" id="micBar" style="width:0%;background:#38bdf8;"></div></div>
+      </div>
+      <div class="meter">
+        <div class="muted" style="display:flex;justify-content:space-between;"><span>Loa 24kHz</span><span id="spkTxt">0%</span></div>
+        <div class="bar"><div class="bar-f" id="spkBar" style="width:0%;background:#22c55e;"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT: REAL MIC / SPEAKER / GEMINI LIVE / GPS / LOGS -->
+  <div class="card">
+    <div class="box">
+      <div class="title"><span>🎙️ Phần cứng Loa / Mic / GPS thật (cầu nối cho code C)</span></div>
+      <div class="grid2" style="margin-bottom:6px;">
+        <button class="btn primary" onclick="initMicAndAudio()">🎙️ Bật Mic + Loa thật</button>
+        <button class="btn" onclick="runLoopback()">🔁 Thu 3s → Phát loa</button>
+        <button class="btn ok" onclick="sendRealGps()">📍 Gửi GPS thật → Map & Thời tiết</button>
+        <button class="btn warn" onclick="triggerWakeVoice()">🗣️ Gọi "Jarvis" (Ngầm)</button>
+        <button class="btn primary" style="grid-column:span 2;" onclick="window.open('/RideHUD_App/index.html','_blank')">🧭 Mở App Chia sẻ GPS & Hành trình (RideHUD App)</button>
+        <button class="btn ok" id="btnSdToggle" style="grid-column:span 2;" onclick="toggleSdCard()">💾 Thẻ nhớ SD: ĐÃ LẮP (bấm để tháo thử)</button>
+      </div>
+      <div class="chat-in" style="margin-bottom:6px;">
+        <input class="input" id="txtDest" placeholder='Nhập nơi đến (vd: Chợ Bến Thành, Gia Nghĩa...)' onkeydown="if(event.key==='Enter')searchSimRoute()" />
+        <button class="btn ok" onclick="searchSimRoute()">🗺️ Tìm đường</button>
+      </div>
+      <div class="grid2" style="margin-bottom:6px;">
+        <button class="btn warn" id="btnSimDrive" onclick="toggleSimDrive()">▶ Chạy thử dọc đường</button>
+        <button class="btn danger" onclick="clearSimRoute()">🗑 Xóa đường đi</button>
+      </div>
+      <div class="chat-in">
+        <input class="input" id="txtQuick" placeholder='Gõ tin nhắn gửi vào Gemini Live (khi đang mở app Trợ lý)...' onkeydown="if(event.key==='Enter')sendLiveText()" />
+        <button class="btn primary" onclick="sendLiveText()">Gửi</button>
+      </div>
+      <div class="muted" style="margin-top:6px;">
+        • Khi bạn chạm mở <b>app Trợ lý</b> trên màn hình LVGL thật bên trái, trình duyệt sẽ tự nối <b>Gemini Live 1 / Live 4 WebSocket thật</b>, thu Mic 16kHz và phát giọng 24kHz thật ra loa điện thoại!<br/>
+        • Khi bạn mở <b>app Bản đồ / Thời tiết / Tiền tệ</b>, chính code C trên máy đang tải dữ liệu thật từ Internet.
+      </div>
+    </div>
+
+    <div class="box" style="margin-bottom:0;">
+      <div class="title">
+        <span>📟 Log thật từ firmware C (`spm_sim`)</span>
+        <button class="btn" style="padding:3px 8px;" onclick="document.getElementById('logBox').innerHTML=''">Xóa</button>
+      </div>
+      <div class="log" id="logBox"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const MODELS = ['models/gemini-3.1-flash-live-preview', 'models/gemini-4-live'];
+const EXIT_PHRASES = ['tắt đi','thoát đi','ngắt kết nối','tắt trợ lý','tắt live','dừng lại đi','tắt máy đi','tắt ứng dụng','thoát ra đi','ngủ đi nhé'];
+
+let apiKey = '';
+let simWs = null;
+let sdPresent = true;
+function toggleSdCard() {
+  sdPresent = !sdPresent;
+  if (simWs && simWs.readyState === 1) simWs.send(JSON.stringify({ t: 'sd', present: sdPresent ? 1 : 0 }));
+  const b = document.getElementById('btnSdToggle');
+  b.textContent = sdPresent ? '💾 Thẻ nhớ SD: ĐÃ LẮP (bấm để tháo thử)' : '💾 Thẻ nhớ SD: ĐÃ THÁO (bấm để lắp lại)';
+  b.className = 'btn ' + (sdPresent ? 'ok' : 'danger');
+  toast(sdPresent ? '💾 Đã lắp thẻ nhớ microSD' : '⚠️ Đã tháo thẻ nhớ microSD');
+}
+let liveWs = null, liveReady = false, curModelIdx = 0, curVolume = 85;
+let audioCtx = null, micStream = null, micProc = null, nextPlayTime = 0, spkNodes = [];
+let txAccum = [], loopbackBuf = [], isLoopback = false;
+let micLevel = 0, spkLevel = 0, framesCount = 0;
+
+const cv = document.getElementById('fbCanvas');
+const ctx2d = cv.getContext('2d');
+let imgData = ctx2d.createImageData(240, 320);
+
+function toast(m) {
+  const t = document.getElementById('toast');
+  t.textContent = m; t.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2500);
+}
+function addLog(line) {
+  const el = document.getElementById('logBox');
+  const d = document.createElement('div');
+  d.className = line.startsWith('E ') ? 'log-E' : line.startsWith('W ') ? 'log-W' : 'log-I';
+  d.textContent = line;
+  el.appendChild(d); el.scrollTop = el.scrollHeight;
+  if (el.children.length > 200) el.removeChild(el.firstChild);
+}
+function sendSim(obj) {
+  if (simWs && simWs.readyState === WebSocket.OPEN) simWs.send(JSON.stringify(obj));
+}
+
+// ==================== RGB565 FRAMEBUFFER RENDERER ====================
+function renderRgb565Frame(buf) {
+  const dv = new DataView(buf);
+  const w = dv.getUint16(4, true);
+  const h = dv.getUint16(6, true);
+  const bl = dv.getUint8(8);
+  const r = dv.getUint8(9), g = dv.getUint8(10), b = dv.getUint8(11);
+
+  if (cv.width !== w || cv.height !== h) {
+    cv.width = w; cv.height = h;
+    cv.style.width = (w === 240 ? '264px' : '312px');
+    imgData = ctx2d.createImageData(w, h);
+    document.getElementById('resTxt').textContent = `${w}×${h}`;
+  }
+  document.getElementById('dimOverlay').style.opacity = ((100 - bl) / 100) * 0.92;
+  const led = document.getElementById('rgbLed');
+  led.style.background = `rgb(${r},${g},${b})`;
+  led.style.boxShadow = (r+g+b > 10) ? `0 0 12px rgb(${r},${g},${b})` : 'none';
+
+  const px = new Uint16Array(buf, 12, w * h);
+  const out = imgData.data;
+  for (let i = 0, j = 0; i < px.length; i++, j += 4) {
+    const c = px[i];
+    out[j]     = ((c >> 11) & 0x1F) * 255 / 31;
+    out[j + 1] = ((c >> 5)  & 0x3F) * 255 / 63;
+    out[j + 2] = (c & 0x1F) * 255 / 31;
+    out[j + 3] = 255;
+  }
+  ctx2d.putImageData(imgData, 0, 0);
+  framesCount++;
+}
+
+// ==================== TOUCH / SWIPE FORWARDING INTO REAL LVGL ====================
+let ptrDown = false;
+function mapPoint(ev) {
+  const r = cv.getBoundingClientRect();
+  const x = Math.max(0, Math.min(cv.width - 1, Math.round(((ev.clientX - r.left) / r.width) * cv.width)));
+  const y = Math.max(0, Math.min(cv.height - 1, Math.round(((ev.clientY - r.top) / r.height) * cv.height)));
+  return { x, y };
+}
+cv.addEventListener('pointerdown', (ev) => {
+  ev.preventDefault();
+  cv.setPointerCapture(ev.pointerId);
+  ptrDown = true;
+  ensureAudio();
+  const p = mapPoint(ev);
+  sendSim({ t: 'ptr', x: p.x, y: p.y, d: 1 });
+});
+cv.addEventListener('pointermove', (ev) => {
+  if (!ptrDown) return;
+  ev.preventDefault();
+  const p = mapPoint(ev);
+  sendSim({ t: 'ptr', x: p.x, y: p.y, d: 1 });
+});
+function endPtr(ev) {
+  if (!ptrDown) return;
+  ptrDown = false;
+  const p = mapPoint(ev);
+  sendSim({ t: 'ptr', x: p.x, y: p.y, d: 0 });
+}
+cv.addEventListener('pointerup', endPtr);
+cv.addEventListener('pointercancel', endPtr);
+
+function sendBoot(d) { sendSim({ t: 'boot', d }); }
+async function restartFirmware() {
+  stopLive();
+  await fetch('/api/restart', { method: 'POST' });
+  toast('Đang khởi động lại SmartPhoneMini-Live...');
+}
+
+// ==================== REAL AUDIO (16kHz MIC + 24kHz SPK) ====================
+function ensureAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+function playBeep(freq = 880, ms = 110, vol = curVolume) {
+  if (vol <= 0) return;
+  try {
+    const ctx = ensureAudio();
+    const osc = ctx.createOscillator(), g = ctx.createGain();
+    osc.type = 'sine'; osc.frequency.value = freq;
+    g.gain.value = (vol / 100) * 0.14;
+    osc.connect(g); g.connect(ctx.destination);
+    osc.start();
+    g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + ms / 1000);
+    osc.stop(ctx.currentTime + ms / 1000 + 0.02);
+  } catch {}
+}
+function downsample16k(floatArr, inRate) {
+  const ratio = inRate / 16000;
+  const n = Math.floor(floatArr.length / ratio);
+  const out = new Int16Array(n);
+  for (let i = 0; i < n; i++) {
+    const s = Math.max(-1, Math.min(1, floatArr[Math.floor(i * ratio)]));
+    out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+  }
+  return out;
+}
+function toB64(int16Arr) {
+  const bytes = new Uint8Array(int16Arr.buffer, int16Arr.byteOffset, int16Arr.byteLength);
+  let s = ''; for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return btoa(s);
+}
+function playPcm24k(b64) {
+  const ctx = ensureAudio();
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const i16 = new Int16Array(bytes.buffer);
+  const f32 = new Float32Array(i16.length);
+  let sum = 0;
+  for (let i = 0; i < i16.length; i++) { const v = i16[i] / 32768; f32[i] = v; sum += v * v; }
+  spkLevel = Math.min(100, Math.round(Math.sqrt(sum / Math.max(1, i16.length)) * 340));
+  const buf = ctx.createBuffer(1, f32.length, 24000);
+  buf.getChannelData(0).set(f32);
+  const src = ctx.createBufferSource();
+  const g = ctx.createGain(); g.gain.value = curVolume / 100;
+  src.buffer = buf; src.connect(g); g.connect(ctx.destination);
+  const now = ctx.currentTime;
+  if (nextPlayTime < now) nextPlayTime = now + 0.02;
+  src.start(nextPlayTime);
+  nextPlayTime += buf.duration;
+  spkNodes.push(src);
+  src.onended = () => { spkNodes = spkNodes.filter(x => x !== src); if (!spkNodes.length) spkLevel = 0; };
+}
+function flushSpeaker() {
+  spkNodes.forEach(n => { try { n.stop(); } catch {} });
+  spkNodes = []; nextPlayTime = 0; spkLevel = 0;
+}
+
+async function initMicAndAudio() {
+  const ctx = ensureAudio();
+  if (micStream) { toast('Mic + Loa đang hoạt động!'); return true; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    document.getElementById('pMic').textContent = 'Mic: Không hỗ trợ';
+    document.getElementById('pMic').className = 'pill err';
+    toast('Hãy mở bằng Chrome tại http://localhost:8765 để dùng Mic!');
+    return false;
+  }
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    const src = ctx.createMediaStreamSource(micStream);
+    micProc = ctx.createScriptProcessor(2048, 1, 1);
+    const mute = ctx.createGain(); mute.gain.value = 0;
+    src.connect(micProc); micProc.connect(mute); mute.connect(ctx.destination);
+
+    micProc.onaudioprocess = (ev) => {
+      const inp = ev.inputBuffer.getChannelData(0);
+      let sum = 0; for (let i = 0; i < inp.length; i++) sum += inp[i] * inp[i];
+      micLevel = Math.min(100, Math.round(Math.sqrt(sum / inp.length) * 350));
+      const pcm16 = downsample16k(inp, ctx.sampleRate);
+      if (isLoopback) { for (let i = 0; i < pcm16.length; i++) loopbackBuf.push(pcm16[i]); }
+      if (liveWs && liveWs.readyState === WebSocket.OPEN && liveReady && spkNodes.length === 0) {
+        for (let i = 0; i < pcm16.length; i++) txAccum.push(pcm16[i]);
+        while (txAccum.length >= 960) {
+          const chunk = new Int16Array(txAccum.splice(0, 960));
+          liveWs.send(JSON.stringify({ realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data: toB64(chunk) } } }));
+        }
+      }
+    };
+    document.getElementById('pMic').textContent = 'Mic: LIVE 16kHz';
+    document.getElementById('pMic').className = 'pill ok';
+    toast('✅ Đã bật Mic + Loa thật!');
+    return true;
+  } catch (e) {
+    document.getElementById('pMic').textContent = 'Mic: Lỗi quyền';
+    document.getElementById('pMic').className = 'pill err';
+    toast('Lỗi quyền Mic: ' + e.message);
+    return false;
+  }
+}
+
+async function runLoopback() {
+  if (!(await initMicAndAudio())) return;
+  loopbackBuf = []; isLoopback = true;
+  playBeep(880, 90);
+  toast('🎙️ Thu âm 3 giây... Hãy nói thử!');
+  setTimeout(() => {
+    isLoopback = false;
+    const ctx = ensureAudio();
+    const buf = ctx.createBuffer(1, loopbackBuf.length, 16000);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < loopbackBuf.length; i++) ch[i] = loopbackBuf[i] / 32768;
+    const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); src.start();
+    toast('🔊 Đang phát lại giọng bạn ra loa!');
+  }, 3000);
+}
+
+// ==================== GEMINI LIVE 1/4 WEBSOCKET BRIDGE ====================
+async function startLive(modelIdx) {
+  curModelIdx = modelIdx || 0;
+  stopLive();
+  if (!apiKey) { toast('Thiếu API key!'); sendSim({ t:'glive_state', s:5 }); return; }
+  await initMicAndAudio();
+  liveReady = false; txAccum = [];
+  document.getElementById('pLive').textContent = `Live ${curModelIdx===1?4:1}: Connecting`;
+  document.getElementById('pLive').className = 'pill warn';
+  sendSim({ t:'glive_state', s:1 }); // CONNECTING
+
+  const model = MODELS[curModelIdx] || MODELS[0];
+  liveWs = new WebSocket(`wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(apiKey)}`);
+  let userTurnOpen = false, botTurnOpen = false;
+
+  liveWs.onopen = () => {
+    liveWs.send(JSON.stringify({
+      setup: {
+        model,
+        generationConfig: { responseModalities: ['AUDIO'] },
+        inputAudioTranscription: {},
+        outputAudioTranscription: {},
+        systemInstruction: { parts: [{ text: 'Bạn là trợ lý giọng nói tiếng Việt trên điện thoại mini ESP32. Trả lời ngắn gọn, tự nhiên, thân thiện như người thật (1-3 câu). QUAN TRỌNG: Khi người dùng bảo tắt, thoát, ngắt kết nối, dừng lại, ngủ đi hoặc tạm biệt, hãy nói lời chào cực ngắn (2-3 từ) rồi GỌI NGAY hàm end_conversation.' }] },
+        tools: [{ functionDeclarations: [
+          { name: 'end_conversation', description: 'End session and close assistant app when user says turn off, exit, stop, or goodbye.' },
+          { name: 'set_volume', description: 'Set speaker volume 0..100.', parameters: { type:'OBJECT', properties:{ volume:{ type:'INTEGER' } }, required:['volume'] } },
+          { name: 'alarm_add', description: 'Set daily alarm.', parameters: { type:'OBJECT', properties:{ hour:{ type:'INTEGER' }, minute:{ type:'INTEGER' } }, required:['hour','minute'] } },
+          { name: 'timer_start', description: 'Start countdown timer in seconds.', parameters: { type:'OBJECT', properties:{ seconds:{ type:'INTEGER' } }, required:['seconds'] } }
+        ] }]
+      }
+    }));
+  };
+
+  liveWs.onmessage = async (ev) => {
+    const raw = ev.data instanceof Blob ? await ev.data.text() : ev.data;
+    let m; try { m = JSON.parse(raw); } catch { return; }
+    if (m.setupComplete) {
+      liveReady = true;
+      document.getElementById('pLive').textContent = `Live ${curModelIdx===1?4:1}: ON`;
+      document.getElementById('pLive').className = 'pill ok';
+      playBeep(940, 90);
+      sendSim({ t:'glive_state', s:2 }); // LISTENING
+      addLog(`I (glive) setupComplete (${model})`);
+      return;
+    }
+    if (m.serverContent) {
+      const sc = m.serverContent;
+      if (sc.interrupted) {
+        flushSpeaker();
+        sendSim({ t:'glive_state', s:2 });
+      }
+      if (sc.inputTranscription && sc.inputTranscription.text) {
+        const ut = sc.inputTranscription.text;
+        sendSim({ t:'glive_user', m: ut, n: userTurnOpen ? 0 : 1 });
+        userTurnOpen = true; botTurnOpen = false;
+        if (EXIT_PHRASES.some(p => ut.toLowerCase().includes(p))) {
+          setTimeout(() => { stopLive(); sendSim({ t:'glive_close' }); }, 2200);
+        }
+      }
+      if (sc.outputTranscription && sc.outputTranscription.text) {
+        sendSim({ t:'glive_bot', m: sc.outputTranscription.text, n: botTurnOpen ? 0 : 1 });
+        botTurnOpen = true; userTurnOpen = false;
+      }
+      if (sc.modelTurn && Array.isArray(sc.modelTurn.parts)) {
+        for (const p of sc.modelTurn.parts) {
+          if (p.inlineData && p.inlineData.mimeType && p.inlineData.mimeType.startsWith('audio/pcm')) {
+            sendSim({ t:'glive_state', s:4 }); // SPEAKING
+            playPcm24k(p.inlineData.data);
+          }
+        }
+      }
+      if (sc.turnComplete) {
+        userTurnOpen = false; botTurnOpen = false;
+        sendSim({ t:'glive_state', s:2 }); // LISTENING
+      }
+    }
+    if (m.toolCall && Array.isArray(m.toolCall.functionCalls)) {
+      const responses = [];
+      let closeAfter = false;
+      for (const c of m.toolCall.functionCalls) {
+        addLog(`I (tool) ${c.name}(${JSON.stringify(c.args || {})})`);
+        let out = { ok: true };
+        if (c.name === 'end_conversation') closeAfter = true;
+        else if (c.name === 'set_volume') { curVolume = Number(c.args.volume)||80; sendSim({ t:'glive_tool', name:'set_volume', vol: curVolume }); }
+        else if (c.name === 'alarm_add') sendSim({ t:'glive_tool', name:'alarm_add', h: c.args.hour, m: c.args.minute });
+        else if (c.name === 'timer_start') sendSim({ t:'glive_tool', name:'timer_start', s: c.args.seconds });
+        responses.push({ id: c.id, name: c.name, response: out });
+      }
+      liveWs.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
+      if (closeAfter) setTimeout(() => { stopLive(); sendSim({ t:'glive_close' }); }, 2400);
+    }
+  };
+  liveWs.onerror = () => { sendSim({ t:'glive_state', s:5 }); };
+  liveWs.onclose = () => {
+    liveReady = false;
+    document.getElementById('pLive').textContent = 'Gemini: Chờ';
+    document.getElementById('pLive').className = 'pill';
+  };
+}
+
+function stopLive() {
+  flushSpeaker();
+  if (liveWs) { try { liveWs.close(); } catch {} liveWs = null; }
+  liveReady = false;
+}
+
+function sendLiveText() {
+  const inp = document.getElementById('txtQuick');
+  const txt = inp.value.trim(); if (!txt) return;
+  inp.value = '';
+  if (!liveWs || !liveReady) { toast('Hãy mở app Trợ lý trên màn hình LVGL trước!'); return; }
+  sendSim({ t:'glive_user', m: txt, n: 1 });
+  liveWs.send(JSON.stringify({ clientContent: { turns: [{ role:'user', parts:[{ text: txt }] }], turnComplete: true } }));
+}
+
+function triggerWakeVoice() {
+  playBeep(880, 80);
+  sendSim({ t: 'glive_wake' });
+}
+
+let lastSimLat = 0, lastSimLon = 0, simRouteCoords = [], simRouteSteps = [], simDriveTimer = null, simDriveIdx = 0;
+
+function sendBleSim(obj) {
+  sendSim({ t: 'ble_rx', json: JSON.stringify(obj) });
+}
+function buildPriorityRouteSim(full, curLat, curLon, maxN = 5000) {
+  if (full.length <= maxN) return full.slice();
+  let nearIdx = 0, minD = Infinity;
+  for (let i = 0; i < full.length; i++) {
+    const d = (full[i][0] - curLat) ** 2 + (full[i][1] - curLon) ** 2;
+    if (d < minD) { minD = d; nearIdx = i; }
+  }
+  const startIdx = Math.max(0, nearIdx - 40);
+  const tailQuota = 150, detailEnd = Math.min(full.length, startIdx + (maxN - tailQuota));
+  const out = full.slice(startIdx, detailEnd);
+  const rem = full.length - detailEnd;
+  if (rem > 0) {
+    const take = Math.min(tailQuota, rem);
+    for (let k = 1; k <= take; k++) {
+      const idx = Math.min(full.length - 1, detailEnd + Math.round(k * (rem - 1) / take));
+      out.push(full[idx]);
+    }
+  }
+  return out;
+}
+function hdgSim(la1, lo1, la2, lo2) {
+  const y = Math.sin((lo2 - lo1) * Math.PI / 180) * Math.cos(la2 * Math.PI / 180);
+  const x = Math.cos(la1 * Math.PI / 180) * Math.sin(la2 * Math.PI / 180) -
+            Math.sin(la1 * Math.PI / 180) * Math.cos(la2 * Math.PI / 180) * Math.cos((lo2 - lo1) * Math.PI / 180);
+  return Math.round((Math.atan2(y, x) * 180 / Math.PI + 360) % 360);
+}
+
+async function sendRealGps() {
+  if (!navigator.geolocation) { toast('Không có GPS'); return; }
+  navigator.geolocation.getCurrentPosition(async (p) => {
+    const lat = p.coords.latitude, lon = p.coords.longitude;
+    lastSimLat = lat; lastSimLon = lon;
+    let road = '', city = '';
+    try {
+      const r = await fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}`);
+      const j = await r.json();
+      const pr = j.features && j.features[0] && j.features[0].properties;
+      if (pr) {
+        road = pr.street || pr.name || pr.district || '';
+        city = pr.city || pr.district || pr.county || pr.state || '';
+      }
+    } catch {}
+    sendBleSim({ lat, lon, spd: Math.round((p.coords.speed||0)*3.6), hdg: Math.round(p.coords.heading||0), lim: 50, t: 1, rd: road || 'Vị trí hiện tại', city, nav: '', dist: '' });
+    toast(`Đã gửi GPS thật: ${city || `${lat.toFixed(4)}, ${lon.toFixed(4)}`}`);
+  }, (e) => toast('Lỗi GPS: ' + e.message), { enableHighAccuracy: true, timeout: 10000 });
+}
+
+async function searchSimRoute() {
+  const q = document.getElementById('txtDest').value.trim();
+  if (!q) { toast('Hãy nhập tên nơi đến!'); return; }
+  if (!lastSimLat && navigator.geolocation) {
+    toast('Đang lấy GPS hiện tại...');
+    await new Promise(res => navigator.geolocation.getCurrentPosition(p => {
+      lastSimLat = p.coords.latitude; lastSimLon = p.coords.longitude; res();
+    }, () => res(), { enableHighAccuracy: true, timeout: 6000 }));
+  }
+  if (!lastSimLat) { toast('Hãy bấm "Gửi GPS thật" trước!'); return; }
+  toast('Đang tìm đường tới ' + q + '...');
+  try {
+    let dLat = null, dLon = null, dName = q;
+    const r1 = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=1&lat=${lastSimLat}&lon=${lastSimLon}`);
+    const j1 = await r1.json();
+    if (j1.features && j1.features.length) {
+      const f = j1.features[0];
+      dLon = f.geometry.coordinates[0]; dLat = f.geometry.coordinates[1];
+      dName = f.properties.name || f.properties.street || f.properties.city || q;
+    }
+    if (dLat == null) { toast('Không tìm thấy: ' + q); return; }
+    const r2 = await fetch(`https://router.project-osrm.org/route/v1/driving/${lastSimLon},${lastSimLat};${dLon},${dLat}?steps=true&overview=full&geometries=geojson`);
+    const rt = await r2.json();
+    if (!rt.routes || !rt.routes.length) { toast('Không tính được lộ trình!'); return; }
+    const route = rt.routes[0];
+    const fullRaw = route.geometry.coordinates.map(([lo, la]) => [Number(la.toFixed(6)), Number(lo.toFixed(6))]);
+    simRouteCoords = buildPriorityRouteSim(fullRaw, lastSimLat, lastSimLon, 5000);
+    for (let i = 0; i < simRouteCoords.length; i += 50) {
+      const sl = simRouteCoords.slice(i, i + 50);
+      if (i === 0) sendBleSim({ rt_rst: 1, rt: sl });
+      else sendBleSim({ rt_add: sl });
+    }
+    const km = (route.distance / 1000).toFixed(1);
+    sendBleSim({ lat: lastSimLat, lon: lastSimLon, spd: 0, lim: 50, t: 1, nav: 'Đến ' + dName, dist: km + 'km' });
+    toast(`Đã vẽ lộ trình tới ${dName} (${km} km)!`);
+  } catch (e) { toast('Lỗi tìm đường: ' + e.message); }
+}
+
+function toggleSimDrive() {
+  const btn = document.getElementById('btnSimDrive');
+  if (simDriveTimer) { clearInterval(simDriveTimer); simDriveTimer = null; btn.textContent = '▶ Chạy thử dọc đường'; return; }
+  if (!simRouteCoords.length) { toast('Hãy nhập nơi đến và bấm "Tìm đường" trước!'); return; }
+  btn.textContent = '⏹ Dừng chạy thử';
+  simDriveIdx = 0;
+  simDriveTimer = setInterval(() => {
+    if (simDriveIdx >= simRouteCoords.length) simDriveIdx = 0;
+    const [la, lo] = simRouteCoords[simDriveIdx];
+    const [nla, nlo] = simRouteCoords[Math.min(simDriveIdx + 1, simRouteCoords.length - 1)];
+    const hdg = simDriveIdx + 1 < simRouteCoords.length ? hdgSim(la, lo, nla, nlo) : 0;
+    sendBleSim({ lat: la, lon: lo, spd: 42, hdg, lim: 50, t: 1 });
+    simDriveIdx++;
+  }, 800);
+}
+
+function clearSimRoute() {
+  if (simDriveTimer) { clearInterval(simDriveTimer); simDriveTimer = null; document.getElementById('btnSimDrive').textContent = '▶ Chạy thử dọc đường'; }
+  simRouteCoords = [];
+  sendBleSim({ rt_clr: 1, tr_clr: 1, nav: '', dist: '' });
+  toast('Đã xóa đường đi & vết hành trình!');
+}
+
+// ==================== CONNECT TO NATIVE LVGL BRIDGE ====================
+async function boot() {
+  const info = await (await fetch('/api/info')).json();
+  apiKey = info.api_key || '';
+  connectSimWs();
+}
+
+function connectSimWs() {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  simWs = new WebSocket(`${proto}//${location.host}/ws`);
+  simWs.binaryType = 'arraybuffer';
+  simWs.onopen = () => {
+    document.getElementById('pLink').textContent = 'LVGL: LIVE';
+    document.getElementById('pLink').className = 'pill ok';
+  };
+  simWs.onmessage = (ev) => {
+    if (ev.data instanceof ArrayBuffer) {
+      renderRgb565Frame(ev.data);
+    } else {
+      let msg; try { msg = JSON.parse(ev.data); } catch { return; }
+      if (msg.type === 'log') addLog(msg.line);
+      else if (msg.type === 'beep') playBeep(msg.freq, msg.ms, msg.vol);
+      else if (msg.type === 'volume') curVolume = msg.vol;
+      else if (msg.type === 'glive_start') startLive(msg.model);
+      else if (msg.type === 'glive_switch') startLive(msg.model);
+      else if (msg.type === 'glive_stop') stopLive();
+      else if (msg.type === 'glive_tap_orb') {
+        if (spkNodes.length > 0) { flushSpeaker(); sendSim({ t:'glive_state', s:2 }); }
+        else if (!liveReady) startLive(curModelIdx);
+      }
+    }
+  };
+  simWs.onclose = () => {
+    document.getElementById('pLink').textContent = 'LVGL: Reconnecting...';
+    document.getElementById('pLink').className = 'pill warn';
+    setTimeout(connectSimWs, 800);
+  };
+}
+
+setInterval(() => {
+  document.getElementById('fpsTxt').textContent = framesCount + ' fps';
+  framesCount = 0;
+}, 1000);
+setInterval(() => {
+  document.getElementById('micTxt').textContent = micLevel + '%';
+  document.getElementById('micBar').style.width = micLevel + '%';
+  document.getElementById('spkTxt').textContent = spkLevel + '%';
+  document.getElementById('spkBar').style.width = spkLevel + '%';
+}, 80);
+
+boot();
+</script>
+</body>
+</html>

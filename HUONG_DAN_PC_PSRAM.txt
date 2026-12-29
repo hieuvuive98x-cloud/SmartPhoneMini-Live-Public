@@ -1,0 +1,189 @@
+================================================================================
+HƯỚNG DẪN CHO PC / ANTIGRAVITY PC: TỐI ƯU SRAM -> PSRAM, CẤP SRAM TĨNH CHO
+WI-FI / BLUETOOTH & CHỐNG PHÂN MẢNH DÀI NGÀY (SMARTPHONEMINI-LIVE)
+Bo mạch: LCDWiki ES3C28P (ESP32-S3 N16R8: 16 MB Flash QIO + 8 MB Octal PSRAM)
+ESP-IDF: v5.4.x
+================================================================================
+
+MỤC TIÊU:
+1. Đẩy tối đa bộ nhớ động, Bluetooth NimBLE host, Wi-Fi/lwIP, mbedTLS, LVGL,
+   bộ đệm bản đồ (framebuffer 132 KB + cache 8 tile 1 MB) sang 8 MB Octal PSRAM.
+2. CẤP PHÁT SRAM TĨNH (FIXED/STATIC) cho Wi-Fi & Bluetooth BLE để chạy liên tục
+   nhiều ngày/tuần KHÔNG bị phân mảnh SRAM nội, tránh phải reset máy thường xuyên.
+3. Chống tràn SRAM và chống vỡ hình / rách khung hình trên màn hình ILI9341V 2.8".
+
+--------------------------------------------------------------------------------
+PHẦN 1: YÊU CẦU CẤP PHÁT SRAM TĨNH CHO WI-FI & BLUETOOTH (CHỐNG PHÂN MẢNH)
+--------------------------------------------------------------------------------
+Nguyên nhân chính khiến ESP32 chạy vài ngày bị phân mảnh (dù tổng SRAM trống
+vẫn còn 15–20%) là các buffer truyền/nhận Wi-Fi & BLE liên tục malloc/free
+với kích thước thay đổi trên SRAM nội.
+
+YÊU CẦU PC / AGENT PC CHỈNH TRONG `sdkconfig.defaults` (rồi `del sdkconfig` +
+`idf.py reconfigure` để kiểm tra dung lượng SRAM thực tế trên ESP-IDF 5.4):
+
+1. CẤP SRAM TĨNH CHO WI-FI (thay cho TX động):
+   - Tìm 2 dòng hiện tại trong `sdkconfig.defaults`:
+       CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER=y
+       CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=32
+   - Đổi sang cấp phát TĨNH cố định 1 lần từ lúc boot (chọn số buffer vừa đủ
+     để không tốn quá nhiều SRAM nội nhưng hoàn toàn KHÔNG malloc/free động):
+       CONFIG_ESP_WIFI_STATIC_TX_BUFFER=y
+       CONFIG_ESP_WIFI_STATIC_TX_BUFFER_NUM=8
+       CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=6
+       CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=16
+       CONFIG_ESP_WIFI_RX_BA_WIN=6
+       CONFIG_ESP_WIFI_CACHE_TX_BUFFER_NUM=16
+       CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+   - Lưu ý khi `idf.py reconfigure`: kiểm tra lại trong `sdkconfig` sinh ra rằng
+     `CONFIG_ESP_WIFI_STATIC_TX_BUFFER=y` được giữ đúng và `TX_BUFFER_NUM` nằm
+     trong mức 8–12 (nếu để mặc định 16 sẽ tốn thêm ~13 KB SRAM nội không cần thiết).
+
+2. CẤP VÙNG NHỚ CỐ ĐỊNH / TĨNH CHO BLUETOOTH BLE (NimBLE):
+   - Đã bật sẵn trong `sdkconfig.defaults`:
+       CONFIG_BT_ENABLED=y
+       CONFIG_BT_NIMBLE_ENABLED=y
+       CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y   # Mọi cấp phát động của NimBLE host -> PSRAM!
+       CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1           # Cố định 1 kết nối điện thoại
+       CONFIG_BT_NIMBLE_ROLE_CENTRAL=n              # Tắt vai trò không dùng
+       CONFIG_BT_NIMBLE_ROLE_OBSERVER=n
+       CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU=256
+       CONFIG_ESP_COEX_SW_COEXIST_ENABLE=y
+   - Nguyên tắc trong code `main/sys/ride_ble.c` (ĐÃ ÁP DỤNG, giữ nguyên):
+     * Khởi tạo `nimble_port_init()` ĐÚNG 1 LẦN duy nhất (không init/deinit lặp
+       đi lặp lại nhiều lần gây phân mảnh vùng DRAM của BT controller).
+     * Khi thoát app Bản đồ chỉ tắt quảng bá (`ble_gap_adv_stop`) / ngắt phiên.
+     * Buffer nhận BLE `s_rx_buf[512]` dùng mảng tĩnh cố định (0 malloc/free).
+
+--------------------------------------------------------------------------------
+PHẦN 2: CHỈ GIỮ LOA + WI-FI + BLUETOOTH (TĨNH) Ở SRAM — ĐẨY TẤT CẢ PHẦN CÒN LẠI
+        (KỂ CẢ MÀN HÌNH) SANG 8 MB PSRAM
+--------------------------------------------------------------------------------
+Nguyên tắc phân bổ bộ nhớ theo yêu cầu người dùng:
+- GIỮ TĨNH Ở SRAM NỘI (cố định từ lúc boot, không phân mảnh):
+  * Loa / Mic I2S DMA (chỉ ~2 KB).
+  * Wi-Fi buffer tĩnh (Phần 1.1) & BT controller DRAM tĩnh (Phần 1.2).
+  * Stack của task có ghi Flash/NVS (`app_main`, task LVGL 12 KB, `sdstore`)
+    — BẮT BUỘC ở SRAM nội vì ESP32-S3 tắt cache PSRAM khi ghi Flash/NVS!
+- ĐẨY HẾT SANG 8 MB OCTAL PSRAM:
+  * Mọi bộ nhớ động > 256 B:
+      CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=256
+      CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=32768
+      CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
+      CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+      CONFIG_FATFS_ALLOC_PREFER_EXTRAM=y
+  * Toàn bộ LVGL heap, hình nền, widget, snapshot, ảnh, bản đồ (132 KB FB +
+    1 MB tile cache), Gemini Live (64 KB RX + queues + 4 tasks), NimBLE host,
+    WakeNet9, lwIP/mbedTLS.
+
+* ĐẨY BỘ ĐỆM MÀN HÌNH (LCD DRAW BUFFER) SANG PSRAM — LƯU Ý KỸ THUẬT QUAN TRỌNG:
+  Hiện trong `components/board/board.c` (dòng 189–193) đang cấp phát 2 buffer
+  40 dòng (2 × 240 × 40 × 2 = 38.4 KB) ngay trong SRAM nội:
+      .flags = { .buff_dma = true, .buff_spiram = false, .swap_bytes = true }
+
+  YÊU CẦU PC / AGENT PC THỰC HIỆN THEO THỨ TỰ AN TOÀN SAU (vì LVGL 9 + SPI2
+  trên ESP32-S3 có giới hạn SPI DMA khi đọc trực tiếp từ PSRAM):
+
+  - BƯỚC A (Thử chuyển thẳng sang PSRAM trước):
+    Trong `components/board/board.c`, đổi:
+        .flags = {
+            .buff_dma = false,
+            .buff_spiram = true,     // Đẩy toàn bộ 38.4 KB draw buffer sang PSRAM!
+            .swap_bytes = true,
+        },
+    và hạ `BOARD_LCD_PIXEL_CLK_HZ` xuống `(40 * 1000 * 1000)` trong
+    `components/board/include/board_pins.h` để bus Octal PSRAM + SPI2 ổn định,
+    không nhiễu hạt / vỡ hình.
+    Build & test thực tế trên bo:
+    * Nếu màn hình lên mượt, KHÔNG báo lỗi `panel_io_spi_tx_color failed` hay
+      watchdog timeout -> GIỮ NGUYÊN (tiết kiệm trọn +38.4 KB SRAM nội!).
+
+  - BƯỚC B (Nếu `esp_lvgl_port` LVGL 9 báo lỗi `panel_io_spi_tx_color failed`
+    do SPI DMA không kéo thẳng được từ PSRAM):
+    Áp dụng 1 trong 2 cách thay thế chuẩn 100% không bao giờ crash:
+    1) Cách gọn nhất (1 dòng, không cần sửa flush_cb):
+       Giữ `.buff_dma = true, .buff_spiram = false`, nhưng đổi thành 1 buffer
+       DMA tĩnh siêu nhỏ trong `board_pins.h` + `board.c`:
+         - `BOARD_LVGL_BUF_LINES` = `16` (thay vì `40`)
+         - `.double_buffer = false` (thay vì `true`)
+       -> Chỉ tốn duy nhất **7.6 KB** SRAM tĩnh cố định (tiết kiệm ngay **+31 KB**
+       SRAM nội, không bao giờ vỡ hình hay lỗi SPI!).
+    2) Cách triệt để (LVGL vẽ 100% trên PSRAM + bounce DMA tĩnh 7.6 KB):
+       Cấp phát buffer vẽ LVGL (80 dòng hoặc full 240x320) trên PSRAM, viết
+       wrapper `flush_cb` chép từng lát 16 dòng vào 1 mảng tĩnh 7.6 KB
+       `MALLOC_CAP_DMA` rồi gọi `esp_lcd_panel_draw_bitmap()` từng lát.
+
+2. Dùng Static / Fixed Pool thay cho malloc/free lặp lại trong vòng lặp:
+   - `app_map.c`: ĐÃ dùng 8 slot tile LRU cố định trên PSRAM (tái sử dụng, không
+     cấp/xóa mỗi khung) + 1 framebuffer RGB565 132 KB cố định trên PSRAM.
+   - `lv_mem_psram.c`: LVGL ĐÃ chạy TLSF trên PSRAM (chống phân mảnh rất tốt).
+   - Gợi ý tối ưu thêm trên PC nếu dùng Gemini Live liên tục hàng giờ:
+     * Trong `main/sys/gemini_live.c`, hiện mỗi gói audio 60ms dùng `pcm_pkt_new`
+       (`heap_caps_malloc` trên PSRAM). Nếu muốn 0% phân mảnh cả PSRAM lẫn SRAM,
+       có thể thay `outq`/`inq` bằng 2 `StaticRingbuffer` / `xStreamBufferCreateWithCaps`
+       cấp 1 lần trong PSRAM.
+
+3. Theo dõi đúng chỉ số phân mảnh thật (`largest_free_block`) trong app Hệ thống:
+   - Tổng SRAM trống (`heap_caps_get_free_size`) dễ đánh lừa; chỉ số đo độ phân
+     mảnh thật là:
+       size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
+   - Yêu cầu PC (tùy chọn, rất hữu ích): thêm 1 dòng hiển thị `largest / 1024` KB
+     ngay dưới dòng `Thấp nhất ... KB` trong `main/apps/app_system.c`.
+   - Ngưỡng đánh giá sức khỏe SRAM nội:
+     * `largest_free_block >= 16 KB`: Rất tốt, sạch phân mảnh.
+     * `largest_free_block 8..16 KB`: Chấp nhận được, nên theo dõi.
+     * `largest_free_block < 8 KB`: Đã phân mảnh nặng, sắp lỗi TLS/DMA.
+
+4. Cơ chế tự "làm sạch êm" (Smart Idle Auto-Maintenance) cho thiết bị chạy 24/7:
+   - Nếu bác định bật máy liên tục nhiều ngày không tắt nguồn, PC có thể thêm
+     1 kiểm tra nhẹ mỗi 5 phút trong `main/ui/idle.c`:
+     * CHỈ kích hoạt khi: màn hình đang tắt hẳn (`idle_screen_state() == IDLE_OFF`),
+       đang ở màn khóa, KHÔNG chạy app Trợ lý / Bản đồ / Nhạc / Báo thức, VÀ
+       `heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) < 8192`.
+     * Khi thỏa đủ mọi điều kiện trên -> tự gọi `esp_restart()` êm ái (~2 giây)
+       để SRAM nội quay về trạng thái nguyên khối 100%, không làm phiền người dùng.
+
+--------------------------------------------------------------------------------
+PHẦN 3: CHỐNG VỠ HÌNH / RÁCH KHUNG HÌNH & TINH CHỈNH KHI TEST THỰC TẾ
+--------------------------------------------------------------------------------
+1. Tuyệt đối KHÔNG chuyển sang PSRAM:
+   - Bộ đệm DMA của LCD SPI (`MALLOC_CAP_DMA`), DMA I2S âm thanh.
+   - Stack của các task có ghi/đọc Flash/NVS/SPIFFS (`app_main`, task LVGL,
+     `sdstore`) -> sẽ gây crash `Cache disabled` ngay khi ghi Flash.
+
+2. Nếu thấy VỠ ẢNH / SỌC MÀU / CHẤM NHIỄU trên màn hình ILI9341V khi đang chạy
+   đồng thời Wi-Fi + Bluetooth BLE + kéo bản đồ:
+   - Mở `components/board/include/board_pins.h` dòng 14, hạ xung SPI LCD từ
+     80 MHz xuống 40 MHz:
+       #define BOARD_LCD_PIXEL_CLK_HZ  (40 * 1000 * 1000)
+
+3. Nếu sau khi bật Wi-Fi tĩnh + BLE mà SRAM nội trống < 20 KB:
+   - Giảm `BOARD_LVGL_BUF_LINES` trong `components/board/include/board_pins.h`
+     từ `40` xuống `24` (lấy lại ngay ~15 KB SRAM DMA).
+   - Hạ `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=256`.
+   - Tắt `Ngầm: Tắt` trong app Trợ lý khi không cần gọi rảnh tay (trả I2S RX DMA).
+
+--------------------------------------------------------------------------------
+PHẦN 4: QUY TRÌNH BUILD & NẠP CHUẨN TRÊN PC (BẮT BUỘC XÓA sdkconfig CŨ!)
+--------------------------------------------------------------------------------
+  git pull
+  del sdkconfig          # (hoặc `rm -f sdkconfig` trên Git Bash / PowerShell)
+  idf.py reconfigure
+  idf.py build
+  idf.py size            # Kiểm tra app .bin < 6 MB (phân vùng factory = 6M)
+  idf.py -p COMx -b 460800 flash monitor
+
+(Đổi `COMx` thành cổng COM của mạch ES3C28P.)
+
+--------------------------------------------------------------------------------
+PHẦN 5: TEST NHANH APP BẢN ĐỒ (RIDE HUD) + APP ĐIỆN THOẠI BLE
+--------------------------------------------------------------------------------
+1. Trên ESP32-S3: mở app "Bản đồ" -> sau 0.35s tự xoay ngang 320x240, phát
+   Bluetooth tên `SmartPhoneMini-HUD`.
+2. Trên Chrome Android: mở `RideHUD_App/index.html` qua HTTPS (xem
+   `RideHUD_App/README_APP.md`), bấm "Kết nối Bluetooth ESP32" -> chọn
+   `SmartPhoneMini-HUD` -> bấm "Chạy thử mô phỏng" hoặc "Bật GPS thực tế".
+3. Mở app "Hệ thống" kiểm tra:
+   - SRAM nội còn trống >= 25–35 KB, `largest_free_block` ổn định.
+   - PSRAM trống ~5.5–6.5 MB / 8091 KB.
+================================================================================

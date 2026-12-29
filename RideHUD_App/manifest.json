@@ -1,0 +1,9 @@
+{
+  "name": "Ride HUD - SmartPhoneMini BLE",
+  "short_name": "Ride HUD",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#07101f",
+  "theme_color": "#081120",
+  "orientation": "portrait"
+}
