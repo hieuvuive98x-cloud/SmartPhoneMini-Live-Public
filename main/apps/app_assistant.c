@@ -47,6 +47,7 @@ static const glive_cbs_t k_cbs = {
     .user_delta = aui_append_user_text,
     .bot_delta = aui_append_bot_text,
     .status = aui_set_status,
+    .model_changed = aui_set_model_badge,
     .request_close = ev_request_close,
 };
 
@@ -57,7 +58,7 @@ static void on_tap_orb(void)
 
 static void on_toggle_model(void)
 {
-    uint8_t next = (settings_get_ai_model() == GLIVE_MODEL_1_ID) ? GLIVE_MODEL_4_ID : GLIVE_MODEL_1_ID;
+    uint8_t next = (glive_get_model() == GLIVE_MODEL_1_ID) ? GLIVE_MODEL_4_ID : GLIVE_MODEL_1_ID;
     glive_switch_model(next);
     aui_set_model_badge(next);
 }

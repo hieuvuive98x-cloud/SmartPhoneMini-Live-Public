@@ -33,4 +33,4 @@ idf.py -p COMx flash monitor
 ```
 *(Đổi `COMx` thành cổng COM của mạch LCDWiki ES3C28P N16R8).*
 
-> **Bản công khai (Public):** Đã xóa API key cá nhân. Để dùng Trợ lý Gemini Live, hãy lấy khóa API miễn phí tại https://aistudio.google.com/apikey và điền vào `GLIVE_DEFAULT_API_KEY` trong `main/sys/gemini_live.c` (dòng 53) hoặc lưu NVS `glive/api_key`.
+> **Bản công khai (Public):** Đã xóa API key cá nhân. Để dùng Trợ lý Gemini Live (có **tự động xoay tua 2 khóa API × Live 1/4**: `API 1 Live 1 → API 1 Live 4 → API 2 Live 1 → API 2 Live 4 → quay lại API 1`), hãy lấy khóa API miễn phí tại https://aistudio.google.com/apikey và điền vào `GLIVE_DEFAULT_API_KEY_1` / `GLIVE_DEFAULT_API_KEY_2` trong `main/sys/gemini_live.c` hoặc lưu NVS `glive/api_key` & `glive/api_key2`.

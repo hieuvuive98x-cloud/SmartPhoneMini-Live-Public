@@ -30,6 +30,7 @@ typedef struct {
     void (*user_delta)(const char *text, bool new_turn);
     void (*bot_delta)(const char *text, bool new_turn);
     void (*status)(const char *text);
+    void (*model_changed)(uint8_t model_idx); // tu dong xoay tua Live 1 <-> Live 4 -> cap nhat nut tren UI
     void (*request_close)(void);   // AI nhan lenh tat/thoat -> dong app & ngat ket noi
 } glive_cbs_t;
 
@@ -44,6 +45,7 @@ void glive_tap_orb(void);
 // Co dang hoat dong / con task chua thoat hay khong.
 bool glive_busy(void);
 glive_state_t glive_get_state(void);
+uint8_t glive_get_model(void);
 const char *glive_model_label(uint8_t model_idx);
 
 // Dich vu nghe mic ngam (tu danh thuc WakeNet9: "Jarvis" / "Alexa" / "Hi ESP").

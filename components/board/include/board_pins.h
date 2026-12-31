@@ -14,8 +14,7 @@
 #define BOARD_LCD_H_RES         240
 #define BOARD_LCD_V_RES         320
 #define BOARD_LCD_PIXEL_CLK_HZ  (40 * 1000 * 1000)   // 40 MHz on dinh tuyet doi cho ILI9341V khi chay Wi-Fi + BLE + Octal PSRAM (chong vo hinh/nhieu hat)
-#define BOARD_LVGL_BUF_LINES    60      // 2 buffer ve LVGL nam trong PSRAM (2 x 240x60x2 = 57.6 KB PSRAM, 0 byte SRAM noi) -> vuot muot hon
-#define BOARD_LCD_DMA_LINES     12      // 2 buffer bounce DMA tinh trong SRAM noi (2 x 240x12x2 = 11.5 KB SRAM noi, tiet kiem +26.9 KB so voi truoc)
+#define BOARD_LVGL_BUF_LINES    32      // 2 buffer DMA noi cho LVGL (2 x 240x32x2 = 30.7 KB SRAM noi, on dinh tuyet doi khong treo WDT)
 #define BOARD_LCD_BGR           1       // 1 = thứ tự màu BGR
 #define BOARD_LCD_INVERT        1       // IPS ILI9341V panel usually needs inversion; set 0 if colors look inverted
 #define BOARD_LCD_MIRROR_X      1       // 1 = lật gương trái-phải (bo ES3C28P hiển thị ngược nếu = 0)

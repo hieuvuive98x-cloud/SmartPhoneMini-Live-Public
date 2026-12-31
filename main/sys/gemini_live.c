@@ -49,9 +49,12 @@
 
 static const char *TAG = "glive";
 
-// Khoa API mac dinh (co the ghi de qua NVS namespace "glive", key "api_key")
-#define GLIVE_DEFAULT_API_KEY "" // Dien Gemini API key cua ban tai day (lay tai https://aistudio.google.com/apikey)
-#define GLIVE_WS_HOST         "generativelanguage.googleapis.com"
+// 2 khoa API mac dinh (co the ghi de qua NVS namespace "glive", key "api_key" va "api_key2").
+// Tu dong xoay tua khi het han muc: API 1 (Live 1 -> Live 4) -> API 2 (Live 1 -> Live 4) -> quay lai API 1 (Live 1).
+#define GLIVE_DEFAULT_API_KEY_1 "" // Dien Gemini API key 1 cua ban tai day (lay tai https://aistudio.google.com/apikey)
+#define GLIVE_DEFAULT_API_KEY_2 "" // Dien Gemini API key 2 du phong tai day (de trong neu chi dung 1 khoa)
+#define GLIVE_MAX_KEYS          2
+#define GLIVE_WS_HOST           "generativelanguage.googleapis.com"
 #define GLIVE_WS_PORT         443
 #define GLIVE_WS_PATH_PREFIX  "/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key="
 
@@ -85,6 +88,13 @@ static const char *TAG = "glive";
 
 enum { CMD_BARGE_IN = 1, CMD_RECONNECT, CMD_SWITCH_MODEL };
 
+typedef enum {
+    SESS_OK = 0,          // dung theo yeu cau / ngat sach
+    SESS_MANUAL,          // nguoi dung doi model / bam ket noi lai
+    SESS_WAIT_WIFI,       // chua co Wi-Fi hoac chua co API key
+    SESS_ROTATE,          // het han muc / loi server / dut giua chung -> xoay tua sang slot ke tiep
+} session_res_t;
+
 typedef struct {
     uint16_t len;
     uint8_t data[];
@@ -94,7 +104,14 @@ typedef struct {
     volatile bool stop;
     volatile uint8_t model_idx;
     glive_cbs_t cb;
-    char api_key[128];
+    char api_keys[GLIVE_MAX_KEYS][128];
+    uint8_t key_count;
+    volatile uint8_t api_idx;
+    uint8_t fail_streak;
+    int last_http_status;
+    uint16_t last_close_code;
+    char last_close_reason[96];
+    bool quota_hit;
 
     QueueHandle_t outq;        // pcm_pkt_t* (16kHz PCM mic -> net)
     QueueHandle_t inq;         // pcm_pkt_t* (16kHz PCM net -> loa)
@@ -132,6 +149,7 @@ typedef struct {
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 static glive_ctx_t *s_ctx;
 static volatile int s_alive;
+static uint8_t s_last_api_idx; // ghi nho API dang dung trong RAM giua cac lan mo app
 
 // Trang thai dich vu nghe ngam
 static volatile bool s_bg_started;
@@ -349,9 +367,74 @@ static void ws_close(wsconn_t *w)
     }
 }
 
+static void format_slot_label(const glive_ctx_t *c, char *out, size_t cap)
+{
+    if (c->key_count > 1) {
+        snprintf(out, cap, "API%u %s", (unsigned)(c->api_idx + 1), glive_model_label(c->model_idx));
+    } else {
+        snprintf(out, cap, "%s", glive_model_label(c->model_idx));
+    }
+}
+
+static bool ci_contains(const char *hay, const char *needle)
+{
+    if (!hay || !needle || !needle[0]) {
+        return false;
+    }
+    size_t nlen = strlen(needle);
+    for (const char *p = hay; *p; p++) {
+        size_t i = 0;
+        while (i < nlen && p[i] && tolower((unsigned char)p[i]) == tolower((unsigned char)needle[i])) {
+            i++;
+        }
+        if (i == nlen) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool close_looks_quota_or_limit(uint16_t code, const char *reason)
+{
+    if (code == 1008 || code == 1011 || code == 1013 || code == 1007) {
+        return true;
+    }
+    if (reason && reason[0]) {
+        if (ci_contains(reason, "quota") || ci_contains(reason, "exhaust") || ci_contains(reason, "limit") ||
+            ci_contains(reason, "rate") || ci_contains(reason, "429") || ci_contains(reason, "billing") ||
+            ci_contains(reason, "overload") || ci_contains(reason, "unavailable") || ci_contains(reason, "exceeded") ||
+            ci_contains(reason, "not found") || ci_contains(reason, "permission")) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void rotate_next_slot(glive_ctx_t *c)
+{
+    if (c->model_idx == GLIVE_MODEL_1_ID) {
+        // Het han muc Live 1 -> nhay sang Live 4 tren cung API hien tai
+        c->model_idx = GLIVE_MODEL_4_ID;
+    } else {
+        // Het han muc Live 4 -> nhay sang API tiep theo (API 1 -> API 2 -> quay lai API 1), bat dau tu Live 1
+        c->model_idx = GLIVE_MODEL_1_ID;
+        if (c->key_count > 1) {
+            c->api_idx = (uint8_t)((c->api_idx + 1) % c->key_count);
+        }
+    }
+    s_last_api_idx = c->api_idx;
+    if (!c->stop && c->cb.model_changed) {
+        c->cb.model_changed(c->model_idx);
+    }
+}
+
 static bool ws_open(glive_ctx_t *c, wsconn_t *w)
 {
     memset(w, 0, sizeof(*w));
+    c->last_http_status = 0;
+    if (c->key_count == 0 || c->api_idx >= c->key_count) {
+        return false;
+    }
     w->base = esp_transport_ssl_init();
     if (!w->base) {
         return false;
@@ -363,16 +446,20 @@ static bool ws_open(glive_ctx_t *c, wsconn_t *w)
         return false;
     }
     char path[256];
-    snprintf(path, sizeof(path), "%s%s", GLIVE_WS_PATH_PREFIX, c->api_key);
+    snprintf(path, sizeof(path), "%s%s", GLIVE_WS_PATH_PREFIX, c->api_keys[c->api_idx]);
     esp_transport_ws_set_path(w->ws, path);
 
     if (esp_transport_connect(w->ws, GLIVE_WS_HOST, GLIVE_WS_PORT, CONNECT_MS) < 0) {
-        ESP_LOGW(TAG, "ws connect failed (upgrade status %d)",
-                 esp_transport_ws_get_upgrade_request_status(w->ws));
+        c->last_http_status = esp_transport_ws_get_upgrade_request_status(w->ws);
+        char slot[24];
+        format_slot_label(c, slot, sizeof(slot));
+        ESP_LOGW(TAG, "ws connect failed [%s] (upgrade status %d)", slot, c->last_http_status);
         ws_close(w);
         return false;
     }
-    ESP_LOGI(TAG, "ws connected (%s)", glive_model_label(c->model_idx));
+    char slot[24];
+    format_slot_label(c, slot, sizeof(slot));
+    ESP_LOGI(TAG, "ws connected [%s]", slot);
     return true;
 }
 
@@ -401,7 +488,7 @@ static bool ws_send_cstr(wsconn_t *w, const char *s)
 
 // Doc mot thong diep WebSocket hoan chinh (ho tro ca frame TEXT/BINARY va ghep fragment FIN=0).
 // Tra ve: >0 do dai payload trong buf, 0 khong co du lieu / frame bo qua, <0 mat ket noi.
-static int ws_recv_msg(wsconn_t *w, char *buf, int cap, int wait_ms)
+static int ws_recv_msg(glive_ctx_t *c, wsconn_t *w, char *buf, int cap, int wait_ms)
 {
     int pr = esp_transport_poll_read(w->ws, wait_ms);
     if (pr < 0) {
@@ -427,6 +514,21 @@ static int ws_recv_msg(wsconn_t *w, char *buf, int cap, int wait_ms)
         bool fin = esp_transport_ws_get_fin_flag(w->ws);
 
         if (opcode == WS_TRANSPORT_OPCODES_CLOSE) {
+            c->last_close_code = 0;
+            c->last_close_reason[0] = 0;
+            if (n >= 2) {
+                c->last_close_code = (uint16_t)(((uint8_t)dst[0] << 8) | (uint8_t)dst[1]);
+                int rlen = n - 2;
+                if (rlen > (int)sizeof(c->last_close_reason) - 1) {
+                    rlen = (int)sizeof(c->last_close_reason) - 1;
+                }
+                if (rlen > 0) {
+                    memcpy(c->last_close_reason, dst + 2, (size_t)rlen);
+                    c->last_close_reason[rlen] = 0;
+                }
+            }
+            ESP_LOGW(TAG, "ws close frame: code=%u reason=%s", c->last_close_code,
+                     c->last_close_reason[0] ? c->last_close_reason : "(none)");
             return -1;
         }
         if (opcode == WS_TRANSPORT_OPCODES_PING || opcode == WS_TRANSPORT_OPCODES_PONG ||
@@ -753,16 +855,34 @@ static void handle_server_json(glive_ctx_t *c, wsconn_t *w, const char *json, ui
 
     if (cJSON_GetObjectItem(root, "setupComplete")) {
         c->ws_ready = true;
+        c->fail_streak = 0;
         c->rs_rem_n = 0;
         c->user_turn_open = false;
         c->bot_turn_open = false;
         c->model_speaking = false;
         set_state(c, GLIVE_ST_LISTENING);
-        char msg[64];
-        snprintf(msg, sizeof(msg), "%s - Đang nghe...", glive_model_label(c->model_idx));
+        char slot[24], msg[64];
+        format_slot_label(c, slot, sizeof(slot));
+        snprintf(msg, sizeof(msg), "%s - Đang nghe...", slot);
         set_status(c, msg);
         c->beep = true;
-        ESP_LOGI(TAG, "setupComplete (%s)", glive_model_label(c->model_idx));
+        ESP_LOGI(TAG, "setupComplete [%s]", slot);
+        cJSON_Delete(root);
+        return;
+    }
+
+    // Bat loi tu server (vd RESOURCE_EXHAUSTED / 429 / goAway) de xoay tua ngay
+    const cJSON *err_obj = cJSON_GetObjectItem(root, "error");
+    if (err_obj) {
+        const cJSON *emsg = cJSON_GetObjectItem(err_obj, "message");
+        ESP_LOGW(TAG, "server error JSON: %s", cJSON_IsString(emsg) ? emsg->valuestring : "(unknown)");
+        c->quota_hit = true;
+        cJSON_Delete(root);
+        return;
+    }
+    if (cJSON_GetObjectItem(root, "goAway")) {
+        ESP_LOGW(TAG, "server sent goAway -> rotate slot");
+        c->quota_hit = true;
         cJSON_Delete(root);
         return;
     }
@@ -845,8 +965,9 @@ static void handle_server_json(glive_ctx_t *c, wsconn_t *w, const char *json, ui
                         c->user_turn_open = false;
                         if (c->st != GLIVE_ST_SPEAKING) {
                             set_state(c, GLIVE_ST_SPEAKING);
-                            char msg[64];
-                            snprintf(msg, sizeof(msg), "%s - Đang trả lời...", glive_model_label(c->model_idx));
+                            char slot[24], msg[64];
+                            format_slot_label(c, slot, sizeof(slot));
+                            snprintf(msg, sizeof(msg), "%s - Đang trả lời...", slot);
                             set_status(c, msg);
                         }
                         enqueue_audio_b64(c, data->valuestring, dec_buf, dec_cap);
@@ -869,51 +990,56 @@ static void handle_server_json(glive_ctx_t *c, wsconn_t *w, const char *json, ui
 
 // ---------------------------------------------------------------- task mang (net_task)
 
-static void run_session(glive_ctx_t *c, char *rx, char *tx, uint8_t *dec_buf, size_t dec_cap)
+static session_res_t run_session(glive_ctx_t *c, char *rx, char *tx, uint8_t *dec_buf, size_t dec_cap)
 {
     c->ws_ready = false;
     c->model_speaking = false;
     c->rs_rem_n = 0;
+    c->last_http_status = 0;
+    c->last_close_code = 0;
+    c->last_close_reason[0] = 0;
+    c->quota_hit = false;
     q_drain(c->outq);
     set_state(c, GLIVE_ST_CONNECTING);
-    char msg[64];
-    snprintf(msg, sizeof(msg), "Đang kết nối %s...", glive_model_label(c->model_idx));
+    char slot[24], msg[64];
+    format_slot_label(c, slot, sizeof(slot));
+    snprintf(msg, sizeof(msg), "Đang kết nối %s...", slot);
     set_status(c, msg);
 
     if (wifi_mgr_get_state() != WIFI_MGR_CONNECTED) {
         set_state(c, GLIVE_ST_ERROR);
         set_status(c, "Chưa có Wi-Fi, kết nối Wi-Fi trong Cài đặt");
         nap(c, 2500);
-        return;
+        return SESS_WAIT_WIFI;
     }
 
-    if (!c->api_key[0]) {
+    if (c->key_count == 0) {
         set_state(c, GLIVE_ST_ERROR);
         set_status(c, "Chưa có Gemini API Key (xem README_LIVE.md)");
         nap(c, 5000);
-        return;
+        return SESS_WAIT_WIFI;
     }
 
     wsconn_t w;
     if (!ws_open(c, &w)) {
-        set_state(c, GLIVE_ST_ERROR);
-        set_status(c, "Không kết nối được Live API (chạm quả cầu thử lại)");
-        nap(c, 3000);
-        return;
+        if (wifi_mgr_get_state() != WIFI_MGR_CONNECTED) {
+            set_state(c, GLIVE_ST_ERROR);
+            set_status(c, "Mất kết nối Wi-Fi");
+            nap(c, 2000);
+            return SESS_WAIT_WIFI;
+        }
+        return SESS_ROTATE;
     }
 
     if (!send_setup(c, &w)) {
         ws_close(&w);
-        set_state(c, GLIVE_ST_ERROR);
-        set_status(c, "Gửi cấu hình thất bại");
-        nap(c, 2000);
-        return;
+        return SESS_ROTATE;
     }
 
     // Cho setupComplete
     int64_t setup_deadline = esp_timer_get_time() + SETUP_MS * 1000LL;
-    while (!c->stop && !c->ws_ready && esp_timer_get_time() < setup_deadline) {
-        int n = ws_recv_msg(&w, rx, RX_CAP - 1, 100);
+    while (!c->stop && !c->ws_ready && !c->quota_hit && esp_timer_get_time() < setup_deadline) {
+        int n = ws_recv_msg(c, &w, rx, RX_CAP - 1, 100);
         if (n < 0) {
             break;
         }
@@ -922,23 +1048,25 @@ static void run_session(glive_ctx_t *c, char *rx, char *tx, uint8_t *dec_buf, si
             handle_server_json(c, &w, rx, dec_buf, dec_cap);
         }
         int cmd = 0;
-        if (xQueueReceive(c->cmdq, &cmd, 0) == pdTRUE && cmd == CMD_SWITCH_MODEL) {
+        if (xQueueReceive(c->cmdq, &cmd, 0) == pdTRUE && (cmd == CMD_SWITCH_MODEL || cmd == CMD_RECONNECT)) {
             ws_close(&w);
-            return;
+            return SESS_MANUAL;
         }
     }
 
-    if (!c->ws_ready) {
+    if (!c->ws_ready || c->quota_hit) {
         ws_close(&w);
-        if (!c->stop) {
-            set_state(c, GLIVE_ST_ERROR);
-            set_status(c, "Máy chủ không phản hồi setup, chạm để thử lại");
-            nap(c, 2500);
+        if (c->stop) {
+            return SESS_OK;
         }
-        return;
+        if (wifi_mgr_get_state() != WIFI_MGR_CONNECTED) {
+            return SESS_WAIT_WIFI;
+        }
+        return SESS_ROTATE;
     }
 
     // Vong lap phien Live 2 chieu
+    session_res_t res = SESS_OK;
     while (!c->stop) {
         int cmd = 0;
         bool reconnect_now = false;
@@ -951,12 +1079,14 @@ static void run_session(glive_ctx_t *c, char *rx, char *tx, uint8_t *dec_buf, si
                 c->bot_turn_open = false;
                 c->mic_mute_until_us = 0;
                 set_state(c, GLIVE_ST_LISTENING);
-                snprintf(msg, sizeof(msg), "%s - Đang nghe...", glive_model_label(c->model_idx));
+                format_slot_label(c, slot, sizeof(slot));
+                snprintf(msg, sizeof(msg), "%s - Đang nghe...", slot);
                 set_status(c, msg);
             }
         }
         if (reconnect_now) {
             c->flush = true;
+            res = SESS_MANUAL;
             break;
         }
 
@@ -967,6 +1097,7 @@ static void run_session(glive_ctx_t *c, char *rx, char *tx, uint8_t *dec_buf, si
                 ESP_LOGI(TAG, "closing app on voice command");
                 set_status(c, "Đang tắt trợ lý...");
                 trigger_app_close(c);
+                res = SESS_OK;
                 break;
             }
         }
@@ -979,25 +1110,40 @@ static void run_session(glive_ctx_t *c, char *rx, char *tx, uint8_t *dec_buf, si
             free(p);
         }
         if (broken) {
-            ESP_LOGW(TAG, "ws send failed");
+            ESP_LOGW(TAG, "ws send failed [%s]", slot);
+            res = (wifi_mgr_get_state() == WIFI_MGR_CONNECTED) ? SESS_ROTATE : SESS_WAIT_WIFI;
             break;
         }
 
         // Nhan phan hoi tu Gemini Live
-        int n = ws_recv_msg(&w, rx, RX_CAP - 1, 15);
+        int n = ws_recv_msg(c, &w, rx, RX_CAP - 1, 15);
         if (n < 0) {
-            ESP_LOGW(TAG, "ws closed by server/network");
+            ESP_LOGW(TAG, "ws closed [%s] code=%u", slot, c->last_close_code);
+            if (wifi_mgr_get_state() != WIFI_MGR_CONNECTED) {
+                res = SESS_WAIT_WIFI;
+            } else if (close_looks_quota_or_limit(c->last_close_code, c->last_close_reason) ||
+                       c->last_close_code != 1000) {
+                // Het han muc giua chung hoac server ngat dot ngot -> xoay tua ngay sang slot tiep theo
+                res = SESS_ROTATE;
+            } else {
+                res = SESS_ROTATE;
+            }
             break;
         }
         if (n > 0) {
             rx[n] = 0;
             handle_server_json(c, &w, rx, dec_buf, dec_cap);
+            if (c->quota_hit) {
+                res = SESS_ROTATE;
+                break;
+            }
         }
     }
 
     c->ws_ready = false;
     c->model_speaking = false;
     ws_close(&w);
+    return res;
 }
 
 static void net_task(void *arg)
@@ -1010,14 +1156,54 @@ static void net_task(void *arg)
 
     if (rx && tx && dec_buf) {
         while (!c->stop) {
-            run_session(c, rx, tx, dec_buf, dec_cap);
+            session_res_t res = run_session(c, rx, tx, dec_buf, dec_cap);
             if (c->stop || c->closing) {
                 break;
             }
-            // Neu mat ket noi dot ngot, cho 1s (hoac bam nut) roi tu noi lai
+            if (res == SESS_MANUAL) {
+                c->fail_streak = 0;
+                continue;
+            }
+            if (res == SESS_WAIT_WIFI) {
+                continue;
+            }
+            if (res == SESS_ROTATE && c->key_count > 0) {
+                uint8_t total_slots = (uint8_t)(c->key_count * 2);
+                c->fail_streak++;
+                rotate_next_slot(c);
+                char next_slot[24], msg[80];
+                format_slot_label(c, next_slot, sizeof(next_slot));
+
+                if (c->fail_streak >= total_slots) {
+                    // Da quay du 1 vong (API1 L1 -> API1 L4 -> API2 L1 -> API2 L4), doi nhip roi thu lai API1
+                    c->fail_streak = 0;
+                    set_state(c, GLIVE_ST_ERROR);
+                    snprintf(msg, sizeof(msg), "Hết hạn mức, đợi thử lại %s...", next_slot);
+                    set_status(c, msg);
+                    ESP_LOGW(TAG, "all %u slots exhausted, cooling down 6s -> %s", total_slots, next_slot);
+                    for (int waited = 0; waited < 6000 && !c->stop; waited += 100) {
+                        int cmd = 0;
+                        if (xQueueReceive(c->cmdq, &cmd, pdMS_TO_TICKS(100)) == pdTRUE) {
+                            if (cmd == CMD_SWITCH_MODEL || cmd == CMD_RECONNECT) {
+                                break;
+                            }
+                        }
+                    }
+                } else {
+                    set_state(c, GLIVE_ST_CONNECTING);
+                    snprintf(msg, sizeof(msg), "Hết hạn mức -> đổi sang %s...", next_slot);
+                    set_status(c, msg);
+                    ESP_LOGI(TAG, "auto-rotate -> %s (streak=%u/%u)", next_slot, c->fail_streak, total_slots);
+                    nap(c, 450);
+                }
+                continue;
+            }
+
+            // Truong hop khac: cho 1s (hoac bam nut) roi tu noi lai
             int cmd = 0;
             if (xQueueReceive(c->cmdq, &cmd, pdMS_TO_TICKS(1000)) == pdTRUE) {
                 if (cmd == CMD_SWITCH_MODEL || cmd == CMD_RECONNECT) {
+                    c->fail_streak = 0;
                     continue;
                 }
             }
@@ -1175,20 +1361,50 @@ static void mic_task(void *arg)
 
 // ---------------------------------------------------------------- API phien Live (LVGL)
 
-static void load_api_key(char *out, size_t cap)
+static void load_single_key(nvs_handle_t h, bool has_nvs, const char *nvs_name, const char *def_val, char *out, size_t cap)
 {
     out[0] = 0;
-    nvs_handle_t h;
-    if (nvs_open("glive", NVS_READONLY, &h) == ESP_OK) {
+    if (has_nvs) {
         size_t len = cap;
-        if (nvs_get_str(h, "api_key", out, &len) != ESP_OK || strlen(out) < 10) {
+        if (nvs_get_str(h, nvs_name, out, &len) != ESP_OK || strlen(out) < 10) {
             out[0] = 0;
         }
+    }
+    if (!out[0] && def_val && strlen(def_val) >= 10) {
+        snprintf(out, cap, "%s", def_val);
+    }
+}
+
+static void load_api_keys(glive_ctx_t *c)
+{
+    c->key_count = 0;
+    nvs_handle_t h = 0;
+    bool has_nvs = (nvs_open("glive", NVS_READONLY, &h) == ESP_OK);
+
+    char k1[128], k2[128];
+    load_single_key(h, has_nvs, "api_key", GLIVE_DEFAULT_API_KEY_1, k1, sizeof(k1));
+    load_single_key(h, has_nvs, "api_key2", GLIVE_DEFAULT_API_KEY_2, k2, sizeof(k2));
+    if (has_nvs) {
         nvs_close(h);
     }
-    if (!out[0]) {
-        snprintf(out, cap, "%s", GLIVE_DEFAULT_API_KEY);
+
+    if (k1[0]) {
+        snprintf(c->api_keys[c->key_count++], sizeof(c->api_keys[0]), "%s", k1);
     }
+    if (k2[0] && (c->key_count == 0 || strcmp(k2, c->api_keys[0]) != 0)) {
+        snprintf(c->api_keys[c->key_count++], sizeof(c->api_keys[0]), "%s", k2);
+    }
+
+    if (c->key_count == 0) {
+        s_last_api_idx = 0;
+        c->api_idx = 0;
+    } else {
+        if (s_last_api_idx >= c->key_count) {
+            s_last_api_idx = 0;
+        }
+        c->api_idx = s_last_api_idx;
+    }
+    ESP_LOGI(TAG, "loaded %u API key(s), start at API%u", (unsigned)c->key_count, (unsigned)(c->api_idx + 1));
 }
 
 esp_err_t glive_start(const glive_cbs_t *cbs)
@@ -1208,7 +1424,7 @@ esp_err_t glive_start(const glive_cbs_t *cbs)
     c->cb = *cbs;
     c->model_idx = settings_get_ai_model();
     c->st = GLIVE_ST_IDLE;
-    load_api_key(c->api_key, sizeof(c->api_key));
+    load_api_keys(c);
 
     c->outq = xQueueCreateWithCaps(OUTQ_LEN, sizeof(pcm_pkt_t *), PSRAM);
     c->inq = xQueueCreateWithCaps(INQ_LEN, sizeof(pcm_pkt_t *), PSRAM);
@@ -1302,6 +1518,12 @@ glive_state_t glive_get_state(void)
 {
     glive_ctx_t *c = s_ctx;
     return c ? c->st : GLIVE_ST_IDLE;
+}
+
+uint8_t glive_get_model(void)
+{
+    glive_ctx_t *c = s_ctx;
+    return c ? c->model_idx : settings_get_ai_model();
 }
 
 // ---------------------------------------------------------------- Dich vu nghe mic ngam (WakeNet9)
