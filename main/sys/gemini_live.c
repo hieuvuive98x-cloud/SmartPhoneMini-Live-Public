@@ -1371,7 +1371,7 @@ static void load_single_key(nvs_handle_t h, bool has_nvs, const char *nvs_name, 
         }
     }
     if (!out[0] && def_val && strlen(def_val) >= 10) {
-        snprintf(out, cap, "%s", def_val);
+        strlcpy(out, def_val, cap);
     }
 }
 
@@ -1389,10 +1389,10 @@ static void load_api_keys(glive_ctx_t *c)
     }
 
     if (k1[0]) {
-        snprintf(c->api_keys[c->key_count++], sizeof(c->api_keys[0]), "%s", k1);
+        strlcpy(c->api_keys[c->key_count++], k1, sizeof(c->api_keys[0]));
     }
     if (k2[0] && (c->key_count == 0 || strcmp(k2, c->api_keys[0]) != 0)) {
-        snprintf(c->api_keys[c->key_count++], sizeof(c->api_keys[0]), "%s", k2);
+        strlcpy(c->api_keys[c->key_count++], k2, sizeof(c->api_keys[0]));
     }
 
     if (c->key_count == 0) {
