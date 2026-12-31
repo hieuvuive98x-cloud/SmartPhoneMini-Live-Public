@@ -27,6 +27,7 @@
 #include "freertos/task.h"
 #include "esp_check.h"
 #include "esp_event.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
@@ -337,8 +338,10 @@ static void handle_scan_done(const wifi_event_sta_scan_done_t *ev)
     }
 
     if (esp_wifi_scan_get_ap_num(&n) == ESP_OK && n > 0) {
-        recs = malloc(n * sizeof(*recs));
-        tmp = malloc(n * sizeof(*tmp));
+        recs = heap_caps_malloc(n * sizeof(*recs), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (!recs) recs = malloc(n * sizeof(*recs));
+        tmp = heap_caps_malloc(n * sizeof(*tmp), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (!tmp) tmp = malloc(n * sizeof(*tmp));
         if (recs && tmp && esp_wifi_scan_get_ap_records(&n, recs) == ESP_OK) {
             fetched = true;   // get_ap_records đã giải phóng danh sách trong driver
         }

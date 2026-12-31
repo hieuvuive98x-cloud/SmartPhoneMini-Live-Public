@@ -15,6 +15,7 @@
 //   - Lich su "Da xem": /sdcard/YouTube/history.json (mang {id,title,channel,dur}), khong co the
 //     thi chi giu trong RAM.
 #include "apps/apps.h"
+#include "ui/glass_icons.h"
 #include "apps/yt_player.h"
 #include "ui/font_vi.h"
 
@@ -1290,6 +1291,7 @@ static void youtube_destroy(void)
 const app_desc_t app_youtube = {
     .name = "YouTube",
     .icon = LV_SYMBOL_PLAY,
+    .icon_img = &glass_ico_youtube,
     .color = LV_COLOR_MAKE(0xFF, 0x00, 0x33),
     .create = youtube_create,
     .destroy = youtube_destroy,

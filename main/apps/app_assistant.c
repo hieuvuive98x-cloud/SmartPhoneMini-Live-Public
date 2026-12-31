@@ -2,6 +2,7 @@
 // App "Tro ly": Gemini Live truc tiep (doi nhanh Live 1 / Live 4 + mic nghe ngam tu mo/tu tat).
 #include "apps/apps.h"
 
+#include "ui/glass_icons.h"
 #include "esp_log.h"
 #include "apps/assistant_ui.h"
 #include "sys/gemini_live.h"
@@ -107,7 +108,7 @@ static void assistant_destroy(void)
 const app_desc_t app_assistant = {
     .name = "Trợ lý",
     .icon = LV_SYMBOL_AUDIO,
-    .icon_img = &assistant_icon,
+    .icon_img = &glass_ico_assistant,
     .color = LV_COLOR_MAKE(0x2A, 0x14, 0x4A),
     .create = assistant_create,
     .destroy = assistant_destroy,

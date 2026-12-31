@@ -23,7 +23,6 @@ APP_SRCS = \
   $(MAIN)/sys/sdstore.c \
   $(MAIN)/sys/media.c \
   $(MAIN)/sys/ride_ble.c \
-  $(MAIN)/sys/j2me_keys.c \
   $(MAIN)/sys/xfer_util.c \
   $(MAIN)/sys/tjpgd/pj_tjpgd.c \
   $(MAIN)/ui/kit.c \
@@ -45,6 +44,7 @@ APP_SRCS = \
   $(MAIN)/ui/vi_ime.c \
   $(MAIN)/ui/touch_fx.c \
   $(MAIN)/ui/font_vi.c \
+  $(MAIN)/ui/glass_icons.c \
   $(MAIN)/apps/apps.c \
   $(MAIN)/apps/app_settings.c \
   $(MAIN)/apps/app_calc.c \
@@ -62,33 +62,6 @@ APP_SRCS = \
   $(MAIN)/apps/units.c \
   $(MAIN)/apps/app_converter.c \
   $(MAIN)/apps/app_currency.c \
-  $(MAIN)/apps/game2048.c \
-  $(MAIN)/apps/snake.c \
-  $(MAIN)/apps/tictactoe.c \
-  $(MAIN)/apps/app_2048.c \
-  $(MAIN)/apps/app_snake.c \
-  $(MAIN)/apps/app_tictactoe.c \
-  $(MAIN)/apps/game_host.c \
-  $(MAIN)/apps/games/arcade.c \
-  $(MAIN)/apps/games/brick.c \
-  $(MAIN)/apps/games/game_brick.c \
-  $(MAIN)/apps/games/game_list.c \
-  $(MAIN)/apps/games/mines.c \
-  $(MAIN)/apps/games/connect4.c \
-  $(MAIN)/apps/games/memory.c \
-  $(MAIN)/apps/games/game_mines.c \
-  $(MAIN)/apps/games/game_c4.c \
-  $(MAIN)/apps/games/game_memory.c \
-  $(MAIN)/apps/games/flyer.c \
-  $(MAIN)/apps/games/runner.c \
-  $(MAIN)/apps/games/paddle.c \
-  $(MAIN)/apps/games/star.c \
-  $(MAIN)/apps/games/game_flyer.c \
-  $(MAIN)/apps/games/game_runner.c \
-  $(MAIN)/apps/games/game_paddle.c \
-  $(MAIN)/apps/games/game_star.c \
-  $(MAIN)/apps/app_games.c \
-  $(MAIN)/apps/app_j2me.c \
   $(MAIN)/apps/app_files.c \
   $(MAIN)/apps/app_music.c \
   $(MAIN)/apps/music_viz.c \

@@ -20,6 +20,7 @@
 // Vòng đời object: app_mgr xoá object ~300 ms SAU destroy(); handler LV_EVENT_DELETE của content
 // chỉ xoá con trỏ khi content bị xoá đúng là content đang lưu (an toàn khi mở lại app nhanh).
 #include "apps/apps.h"
+#include "ui/glass_icons.h"
 #include "ui/i18n.h"
 #include "ui/font_vi.h"
 
@@ -332,7 +333,8 @@ static void apply_result(void *arg);
 static void weather_task(void *arg)
 {
     (void)arg;
-    weather_result_t *res = calloc(1, sizeof(*res));
+    weather_result_t *res = heap_caps_calloc(1, sizeof(*res), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!res) res = calloc(1, sizeof(*res));
     if (res) {
         char *buf = heap_caps_malloc(HTTP_BUF_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
         if (!buf) {
@@ -887,6 +889,7 @@ const char *weather_text(int code)
 const app_desc_t app_weather = {
     .name = "Weather",
     .icon = LV_SYMBOL_TINT,
+    .icon_img = &glass_ico_weather,
     .color = LV_COLOR_MAKE(0x32, 0xAD, 0xE6),
     .create = weather_create,
     .destroy = weather_destroy,

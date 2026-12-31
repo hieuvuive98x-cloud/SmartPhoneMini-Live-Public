@@ -11,6 +11,7 @@
 //   Task có stack RAM nội (ghi flash tắt cache → stack không được nằm trong PSRAM).
 #include "apps/apps.h"
 
+#include "ui/glass_icons.h"
 #include <stdio.h>
 #include <string.h>
 #include "apps/sketch_store.h"
@@ -441,6 +442,7 @@ static void sketch_destroy(void)
 const app_desc_t app_sketch = {
     .name = "Sketch",
     .icon = LV_SYMBOL_EDIT,
+    .icon_img = &glass_ico_sketch,
     .color = LV_COLOR_MAKE(0x5E, 0x5C, 0xE6),
     .create = sketch_create,
     .destroy = sketch_destroy,

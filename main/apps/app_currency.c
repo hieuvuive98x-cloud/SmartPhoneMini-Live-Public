@@ -7,6 +7,7 @@
 // (%.2f, VND/JPY/KRW %.0f); chân "Updated N min ago" (chạm = tải lại). Lỗi → "Couldn't load rates"
 // + Retry; không mạng → "No internet connection".
 #include "apps/apps.h"
+#include "ui/glass_icons.h"
 #include "ui/font_vi.h"
 
 #include <stdbool.h>
@@ -151,7 +152,8 @@ static void apply_result(void *arg);
 static void currency_task(void *arg)
 {
     (void)arg;
-    rates_result_t *res = calloc(1, sizeof(*res));
+    rates_result_t *res = heap_caps_calloc(1, sizeof(*res), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!res) res = calloc(1, sizeof(*res));
     if (res) {
         char *buf = heap_caps_malloc(HTTP_BUF_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
         if (buf) {
@@ -512,6 +514,7 @@ static void currency_destroy(void)
 const app_desc_t app_currency = {
     .name = "Currency",
     .icon = "$",
+    .icon_img = &glass_ico_currency,
     .color = LV_COLOR_MAKE(0x30, 0xD1, 0x58),
     .create = currency_create,
     .destroy = currency_destroy,

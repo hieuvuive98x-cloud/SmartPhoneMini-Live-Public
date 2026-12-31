@@ -9,6 +9,7 @@
 // - Ket qua quet ve qua lv_async_call kem so serial: app da dong / mo lai -> bo ket qua.
 // - Nhac do hub cua ui/miniplayer cap nhat icon thanh trang thai / Control Center.
 #include "apps/apps.h"
+#include "ui/glass_icons.h"
 #include "ui/font_vi.h"
 
 #include <stdbool.h>
@@ -706,6 +707,7 @@ static void music_destroy(void)
 const app_desc_t app_music = {
     .name = "Music",
     .icon = LV_SYMBOL_AUDIO,
+    .icon_img = &glass_ico_music,
     .color = LV_COLOR_MAKE(0xFF, 0x37, 0x5F),
     .create = music_create,
     .destroy = music_destroy,

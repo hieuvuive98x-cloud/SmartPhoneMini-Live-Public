@@ -266,11 +266,14 @@ static void codec_apply_volume(uint8_t v)
 static void close_locked(void)   // giu s_io
 {
     if (s_opened) {
-        int16_t z[DMA_FRAME_NUM * 2];
+        // Dung buffer nho tren stack (256 B thay vi 960 B) de giam ap luc stack SRAM noi
+        int16_t z[128];
         memset(z, 0, sizeof(z));
-        uint32_t n = DMA_FRAME_NUM * 2u * s_ch;
-        for (int i = 0; i < DMA_DESC_NUM + 1; i++) {
-            esp_codec_dev_write(s_dev, z, (int)n);   // xa DMA bang im lang
+        uint32_t total = (uint32_t)(DMA_DESC_NUM + 1) * DMA_FRAME_NUM * 2u * s_ch;
+        while (total > 0) {
+            uint32_t chunk = total > sizeof(z) ? sizeof(z) : total;
+            esp_codec_dev_write(s_dev, z, (int)chunk);   // xa DMA bang im lang
+            total -= chunk;
         }
     }
     amp_set(false);

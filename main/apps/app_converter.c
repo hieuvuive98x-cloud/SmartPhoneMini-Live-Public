@@ -4,6 +4,7 @@
 // nút đảo chiều · thẻ "sang" (kết quả Montserrat 28 %.6g + dropdown) · bàn phím số luôn hiện.
 // Dropdown thay cho roller (kế hoạch): 2 roller 3 dòng + bàn phím không vừa 256 px.
 #include "apps/apps.h"
+#include "ui/glass_icons.h"
 #include "ui/i18n.h"
 #include "ui/font_vi.h"
 
@@ -230,6 +231,7 @@ static void converter_destroy(void)
 const app_desc_t app_converter = {
     .name = "Converter",
     .icon = LV_SYMBOL_SHUFFLE,
+    .icon_img = &glass_ico_converter,
     .color = LV_COLOR_MAKE(0xAF, 0x52, 0xDE),
     .create = converter_create,
     .destroy = converter_destroy,

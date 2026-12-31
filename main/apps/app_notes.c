@@ -16,6 +16,7 @@
 // - Vòng đời: handler LV_EVENT_DELETE chỉ xoá struct khi đúng object (mở lại app trong lúc
 //   hiệu ứng đóng); destroy() lưu bản đang soạn rồi xoá mọi con trỏ. Không có lv_timer.
 #include "apps/apps.h"
+#include "ui/glass_icons.h"
 #include "ui/vi_ime.h"
 #include "ui/font_vi.h"
 
@@ -562,6 +563,7 @@ static void notes_destroy(void)
 const app_desc_t app_notes = {
     .name = "Notes",
     .icon = LV_SYMBOL_EDIT,
+    .icon_img = &glass_ico_notes,
     .color = LV_COLOR_MAKE(0xFF, 0xD6, 0x0A),
     .create = notes_create,
     .destroy = notes_destroy,

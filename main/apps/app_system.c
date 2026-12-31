@@ -11,6 +11,7 @@
 // được gỡ trong destroy() bằng lv_display_remove_event_cb_with_user_data (có từ 9.0 tới 9.4).
 // CPU: 100 - lv_timer_get_idle() = tải của task LVGL (không phải tải toàn chip).
 #include "apps/apps.h"
+#include "ui/glass_icons.h"
 #include "ui/i18n.h"
 #include "ui/font_vi.h"
 
@@ -172,9 +173,10 @@ static void update(void)
     size_t ifree = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
     size_t itotal = heap_caps_get_total_size(MALLOC_CAP_INTERNAL);
     size_t imin = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
+    size_t ilargest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
     snprintf(buf, sizeof(buf), TR("%u / %u KB free"), (unsigned)(ifree / 1024), (unsigned)(itotal / 1024));
     set_text_if_changed(s_ui.ram_val, buf);
-    snprintf(buf, sizeof(buf), TR("Min free %u KB"), (unsigned)(imin / 1024));
+    snprintf(buf, sizeof(buf), "Min %u KB  Max blk %u KB", (unsigned)(imin / 1024), (unsigned)(ilargest / 1024));
     set_text_if_changed(s_ui.ram_min, buf);
     lv_bar_set_value(s_ui.ram_bar, (int32_t)pct_used(ifree, itotal), LV_ANIM_OFF);
 
@@ -382,6 +384,7 @@ static void system_destroy(void)
 const app_desc_t app_system = {
     .name = "System",
     .icon = LV_SYMBOL_DRIVE,
+    .icon_img = &glass_ico_system,
     .color = LV_COLOR_MAKE(0x30, 0xD1, 0x58),
     .create = system_create,
     .destroy = system_destroy,

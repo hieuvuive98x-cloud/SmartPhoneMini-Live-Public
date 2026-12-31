@@ -50,6 +50,7 @@ const char *glive_model_label(uint8_t model_idx);
 // Goi glive_bg_init() mot lan luc khoi dong (main.c).
 void glive_bg_init(void);
 void glive_bg_set_enabled(bool on);
+void glive_bg_pause(bool paused);   // Tam dung trong RAM (khong ghi NVS) khi app nang can toan bo CPU/RAM
 bool glive_bg_is_enabled(void);
 
 #ifdef __cplusplus

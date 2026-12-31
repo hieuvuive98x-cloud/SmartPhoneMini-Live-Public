@@ -9,6 +9,7 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include "esp_heap_caps.h"
 #include "esp_lvgl_port.h"
 #include "lvgl.h"
 #include "sys/wifi_mgr.h"
@@ -183,7 +184,8 @@ static void post_async_cb(void *arg)
 
 void notify_post_async(const char *icon, const char *text)
 {
-    post_msg_t *m = calloc(1, sizeof(*m));
+    post_msg_t *m = heap_caps_calloc(1, sizeof(*m), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!m) m = calloc(1, sizeof(*m));
     if (!m) {
         return;
     }

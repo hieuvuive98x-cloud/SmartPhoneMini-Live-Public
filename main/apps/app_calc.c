@@ -14,6 +14,7 @@
 // Không có timer / tài nguyên ngoài LVGL → destroy = NULL. Không giữ con trỏ object tĩnh:
 // label hiển thị được truyền qua user_data của sự kiện.
 #include "apps/apps.h"
+#include "ui/glass_icons.h"
 #include "ui/font_vi.h"
 
 #include <math.h>
@@ -432,6 +433,7 @@ static void calc_create(lv_obj_t *content)
 const app_desc_t app_calc = {
     .name = "Calculator",
     .icon = LV_SYMBOL_PLUS,
+    .icon_img = &glass_ico_calc,
     .color = LV_COLOR_MAKE(0xFF, 0x9F, 0x0A),
     .create = calc_create,
     .destroy = NULL,

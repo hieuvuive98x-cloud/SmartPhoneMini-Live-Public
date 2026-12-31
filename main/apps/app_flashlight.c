@@ -9,6 +9,7 @@
 // Con trỏ tĩnh xoá trong destroy(); handler LV_EVENT_DELETE chỉ xoá khi đúng object.
 #include "apps/apps.h"
 
+#include "ui/glass_icons.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -221,6 +222,7 @@ static void flashlight_destroy(void)
 const app_desc_t app_flashlight = {
     .name = "Flashlight",
     .icon = LV_SYMBOL_CHARGE,
+    .icon_img = &glass_ico_flashlight,
     .color = LV_COLOR_MAKE(0x3A, 0x3A, 0x3C),
     .create = flashlight_create,
     .destroy = flashlight_destroy,

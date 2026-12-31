@@ -19,10 +19,10 @@ const app_desc_t *const app_grid[] = {
     &app_converter,
     &app_currency,
     &app_system,
-    &app_games,
     &app_files,
     &app_music,
     &app_photos,
+    // Trang 3
     &app_youtube,
     &app_assistant,
     &app_map,

@@ -136,6 +136,7 @@ static volatile int s_alive;
 // Trang thai dich vu nghe ngam
 static volatile bool s_bg_started;
 static volatile bool s_bg_enabled;
+static volatile bool s_bg_paused;
 static volatile bool s_bg_preempted;
 static volatile bool s_bg_has_audio;
 static SemaphoreHandle_t s_bg_preempt_done;
@@ -642,11 +643,14 @@ static void enqueue_audio_b64(glive_ctx_t *c, const char *b64, uint8_t *dec_buf,
 
     // Lay mau thu idx tu [rs_rem..., in24...]
     int rem_n = c->rs_rem_n;
+    if (rem_n < 0) rem_n = 0;
+    if (rem_n > 2) rem_n = 2;
+    int16_t rem_copy[2] = { c->rs_rem[0], c->rs_rem[1] };
     for (int g = 0; g < groups; g++) {
         int idx = g * 3;
-        int16_t s0 = idx < rem_n ? c->rs_rem[idx] : in24[idx - rem_n];
-        int16_t s1 = (idx + 1) < rem_n ? c->rs_rem[idx + 1] : in24[idx + 1 - rem_n];
-        int16_t s2 = (idx + 2) < rem_n ? c->rs_rem[idx + 2] : in24[idx + 2 - rem_n];
+        int16_t s0 = idx < rem_n ? rem_copy[idx] : in24[idx - rem_n];
+        int16_t s1 = (idx + 1) < rem_n ? rem_copy[idx + 1] : in24[idx + 1 - rem_n];
+        int16_t s2 = in24[idx + 2 - rem_n];
         out16[g * 2] = s0;
         out16[g * 2 + 1] = (int16_t)(((int32_t)s1 + (int32_t)s2) >> 1);
     }
@@ -655,7 +659,7 @@ static void enqueue_audio_b64(glive_ctx_t *c, const char *b64, uint8_t *dec_buf,
     c->rs_rem_n = rem;
     for (int r = 0; r < rem; r++) {
         int idx = groups * 3 + r;
-        c->rs_rem[r] = idx < rem_n ? c->rs_rem[idx] : in24[idx - rem_n];
+        c->rs_rem[r] = in24[idx - rem_n];
     }
 
     if (xQueueSend(c->inq, &pkt, pdMS_TO_TICKS(100)) != pdTRUE) {
@@ -1375,8 +1379,8 @@ static void bg_wake_task(void *arg)
     float agc = AGC_START;
 
     for (;;) {
-        // Khi tat che do ngam hoac app Tro ly dang chay -> giai phong mic + WakeNet
-        if (!s_bg_enabled || s_ctx != NULL || s_alive > 0) {
+        // Khi tat/tam dung che do ngam hoac app Tro ly dang chay -> giai phong mic + WakeNet
+        if (!s_bg_enabled || s_bg_paused || s_ctx != NULL || s_alive > 0) {
             bg_release_audio();
             if (ww) {
                 ww_close(ww);
@@ -1505,6 +1509,12 @@ void glive_bg_set_enabled(bool on)
     s_bg_enabled = on;
     settings_set_ai_bg_wake(on);
     ESP_LOGI(TAG, "bg_wake %s", on ? "ON" : "OFF");
+}
+
+void glive_bg_pause(bool paused)
+{
+    s_bg_paused = paused;
+    ESP_LOGI(TAG, "bg_wake %s (RAM only)", paused ? "PAUSED" : "RESUMED");
 }
 
 bool glive_bg_is_enabled(void)

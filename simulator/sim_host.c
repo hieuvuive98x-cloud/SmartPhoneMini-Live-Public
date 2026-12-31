@@ -54,9 +54,6 @@
 #include "sys/player.h"
 #include "sys/ride_ble.h"
 #include "sys/gemini_live.h"
-#include "sys/j2me_reg.h"
-#include "sys/j2me_vm.h"
-#include "sys/jar.h"
 #include "sys/ytclient.h"
 
 #define SIM_BASE_DIR "/storage/emulated/0/Download/SmartPhoneMini-Live/simulator/sim_fs"
@@ -831,35 +828,7 @@ void glive_bg_set_enabled(bool on) {
     emit_event_json(j);
 }
 bool glive_bg_is_enabled(void) { return s_glive_bg; }
-
-// J2ME & YouTube clean stubs (Xtensa binary libnano_j2me.a cannot run on ARM64)
-void j2me_reg_load(void) {}
-int j2me_reg_count(void) { return 0; }
-const j2me_game_t *j2me_reg_get(int i) { (void)i; return NULL; }
-const j2me_game_t *j2me_reg_find_path(const char *p) { (void)p; return NULL; }
-const j2me_game_t *j2me_reg_find_id(uint32_t id) { (void)id; return NULL; }
-esp_err_t j2me_reg_install(const char *p, const jar_info_t *i) { (void)p;(void)i; return ESP_ERR_NOT_SUPPORTED; }
-esp_err_t j2me_reg_uninstall(uint32_t id) { (void)id; return ESP_OK; }
-const lv_image_dsc_t *j2me_reg_icon(uint32_t id) { (void)id; return NULL; }
-void j2me_reg_set_listener(void (*cb)(void)) { (void)cb; }
-void j2me_reg_card_sync(void) {}
-int j2me_reg_migrate(int *l, int *f) { if(l)*l=0; if(f)*f=0; return 0; }
-
-esp_err_t j2me_vm_start(const char *p, uint32_t id, int w, int h) { (void)p;(void)id;(void)w;(void)h; return ESP_ERR_NOT_SUPPORTED; }
-void j2me_vm_stop(void) {}
-bool j2me_vm_busy(void) { return false; }
-bool j2me_vm_done(void) { return true; }
-j2me_end_t j2me_vm_end_info(char *m, size_t c) { snprintf(m, c, "J2ME VM only runs on ESP32-S3"); return J2ME_END_ERROR; }
-bool j2me_vm_frame(const uint16_t **px, int *w, int *h) { (void)px;(void)w;(void)h; return false; }
-bool j2me_vm_layout(bool *f, bool *l) { (void)f;(void)l; return false; }
-bool j2me_vm_map_point(int dx, int dy, int *gx, int *gy) { (void)dx;(void)dy;(void)gx;(void)gy; return false; }
-bool j2me_vm_set_full(bool f, bool *l) { (void)f;(void)l; return false; }
-void j2me_vm_detach(void) {}
-uint32_t j2me_vm_ime_get(j2me_ime_t *o) { if(o) memset(o,0,sizeof(*o)); return 0; }
-uint32_t j2me_vm_ime_submit(uint32_t s, const char *u) { (void)s;(void)u; return 0; }
-esp_err_t jar_read_info(const char *p, jar_info_t *o) { (void)p;(void)o; return ESP_ERR_NOT_FOUND; }
-esp_err_t jar_extract(const char *p, const char *e, uint8_t **d, size_t *l, size_t m) { (void)p;(void)e;(void)d;(void)l;(void)m; return ESP_ERR_NOT_FOUND; }
-esp_err_t jar_icon_rgb565(const uint8_t *p, size_t l, uint16_t *o, int s) { (void)p;(void)l;(void)o;(void)s; return ESP_FAIL; }
+void glive_bg_pause(bool paused) { (void)paused; }
 
 bool yt_discover(char *h, size_t n, uint32_t t) { (void)h;(void)n;(void)t; return false; }
 void yt_forget_server(void) {}

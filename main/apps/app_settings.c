@@ -15,6 +15,7 @@
 // còn trỏ đúng object bị xoá (an toàn khi mở lại app trong lúc hiệu ứng đóng). destroy() xoá
 // mọi con trỏ + timer và bỏ callback, nên không có gì chạm object cũ sau destroy().
 #include "apps/apps.h"
+#include "ui/glass_icons.h"
 #include "ui/i18n.h"
 #include "ui/font_vi.h"
 
@@ -29,7 +30,6 @@
 #include "esp_app_desc.h"
 #include "esp_lvgl_port.h"
 #include "board.h"
-#include "sys/j2me_vm.h"
 #include "sys/settings.h"
 #include "ui/notify.h"
 #include "ui/screenshot.h"
@@ -1207,7 +1207,7 @@ static lv_timer_t *s_restart_tmr;
 static void restart_poll_cb(lv_timer_t *t)
 {
     uint32_t *n = (uint32_t *)lv_timer_get_user_data(t);
-    bool idle = !j2me_vm_busy() && !screenshot_busy();
+    bool idle = !screenshot_busy();
     if (idle || ++*n > 50) {
         esp_restart();
     }
@@ -1219,7 +1219,6 @@ static void lang_restart_cb(lv_event_t *e)
     if (s_restart_tmr) {
         return;
     }
-    j2me_vm_stop();
     static uint32_t polls;
     polls = 0;
     s_restart_tmr = lv_timer_create(restart_poll_cb, 100, &polls);
@@ -1319,6 +1318,7 @@ static void settings_destroy(void)
 const app_desc_t app_settings = {
     .name = "Settings",
     .icon = LV_SYMBOL_SETTINGS,
+    .icon_img = &glass_ico_settings,
     .color = LV_COLOR_MAKE(0x8E, 0x8E, 0x93),
     .create = settings_create,
     .destroy = settings_destroy,

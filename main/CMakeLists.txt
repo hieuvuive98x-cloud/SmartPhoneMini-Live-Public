@@ -33,10 +33,6 @@ set(MAIN_SRCS
     "sys/sdcard.c"
     "sys/sdstore.c"
     "sys/fsutil.c"
-    "sys/jar.c"
-    "sys/j2me_reg.c"
-    "sys/j2me_keys.c"
-    "sys/j2me_vm.c"
     "sys/audio.c"
     "sys/media.c"
     "sys/player.c"
@@ -71,33 +67,6 @@ set(MAIN_SRCS
     "apps/units.c"
     "apps/app_converter.c"
     "apps/app_currency.c"
-    "apps/game2048.c"
-    "apps/snake.c"
-    "apps/tictactoe.c"
-    "apps/app_2048.c"
-    "apps/app_snake.c"
-    "apps/app_tictactoe.c"
-    "apps/game_host.c"
-    "apps/games/arcade.c"
-    "apps/games/brick.c"
-    "apps/games/game_brick.c"
-    "apps/games/game_list.c"
-    "apps/games/mines.c"
-    "apps/games/connect4.c"
-    "apps/games/memory.c"
-    "apps/games/game_mines.c"
-    "apps/games/game_c4.c"
-    "apps/games/game_memory.c"
-    "apps/games/flyer.c"
-    "apps/games/runner.c"
-    "apps/games/paddle.c"
-    "apps/games/star.c"
-    "apps/games/game_flyer.c"
-    "apps/games/game_runner.c"
-    "apps/games/game_paddle.c"
-    "apps/games/game_star.c"
-    "apps/app_games.c"
-    "apps/app_j2me.c"
     "apps/app_files.c"
     "apps/app_music.c"
     "apps/music_viz.c"
@@ -116,7 +85,6 @@ set(MAIN_SRCS
     "ui/i18n.c"
     "ui/vi_ime.c"
     "ui/touch_fx.c"
-    "sys/j2me_net.c"
     "sys/ytclient.c"
     "sys/gemini_live.c"
     "sys/ride_ble.c"
@@ -124,6 +92,7 @@ set(MAIN_SRCS
     "apps/app_assistant.c"
     "apps/app_map.c"
     "apps/assistant_icon.c"
+    "ui/glass_icons.c"
     "ui/font_vi.c")
 
 idf_component_register(SRCS ${MAIN_SRCS}
@@ -134,8 +103,7 @@ idf_component_register(SRCS ${MAIN_SRCS}
                        REQUIRES board esp_wifi esp_netif esp_event nvs_flash esp_timer bt
                                 esp_http_server
                                 esp_http_client json mbedtls spiffs fatfs sdmmc esp_rom
-                                espressif__esp_codec_dev espressif__esp_audio_codec espressif__esp_new_jpeg esp_driver_i2s esp_driver_gpio esp_driver_uart esp_ringbuf tcp_transport espressif__esp-sr esp_app_format spi_flash
-                                nano_j2me)
+                                espressif__esp_codec_dev espressif__esp_audio_codec espressif__esp_new_jpeg esp_driver_i2s esp_driver_gpio esp_driver_uart esp_ringbuf tcp_transport espressif__esp-sr esp_app_format spi_flash)
 
 # Giao dien tieng Viet: dich o tang LVGL (ui/i18n.c boc cac ham dat chu)
 foreach(fn lv_label_set_text lv_label_set_text_static lv_label_set_text_fmt lv_dropdown_set_options

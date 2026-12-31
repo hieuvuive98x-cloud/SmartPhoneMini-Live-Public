@@ -10,6 +10,7 @@
 // - Moi bo dem anh o PSRAM; giai phong khi object anh bi xoa (LV_EVENT_DELETE), khong phai trong
 //   destroy() (object con duoc ve trong anh chup chuyen canh).
 #include "apps/apps.h"
+#include "ui/glass_icons.h"
 #include "ui/font_vi.h"
 
 #include <stdbool.h>
@@ -874,6 +875,7 @@ void photos_open_file(const char *path)
 const app_desc_t app_photos = {
     .name = "Photos",
     .icon = LV_SYMBOL_IMAGE,
+    .icon_img = &glass_ico_photos,
     .color = LV_COLOR_MAKE(0xFF, 0x37, 0x5F),
     .create = photos_create,
     .destroy = photos_destroy,

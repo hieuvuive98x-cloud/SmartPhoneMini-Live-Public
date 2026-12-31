@@ -8,6 +8,7 @@
 // - Tac vu cham (doc JAR, cai dat) chay o lv_timer mot lan sau khi da hien spinner / "Installing...".
 // - Listener the nho + timer duoc go trong destroy(); moi callback tre deu kiem tra app con mo.
 #include "apps/apps.h"
+#include "ui/glass_icons.h"
 #include "ui/i18n.h"
 #include "ui/font_vi.h"
 
@@ -27,7 +28,6 @@
 #include "freertos/idf_additions.h"
 #include "apps/photo_util.h"
 #include "sys/fsutil.h"
-#include "sys/jar.h"
 #include "sys/media.h"
 #include "sys/sdcard.h"
 #include "sys/storage.h"
@@ -54,7 +54,7 @@ static const char *TAG = "files";
 // Co trong LVGL nhung khong nam o header cong khai.
 void lv_image_cache_drop(const void *src);
 
-typedef enum { PK_ROOT, PK_DIR, PK_INSTALL, PK_INFO, PK_NAME } pk_t;
+typedef enum { PK_ROOT, PK_DIR, PK_INFO, PK_NAME } pk_t;
 
 typedef struct {
     pk_t kind;
@@ -95,18 +95,6 @@ static int s_sel;                    // muc dang chon (nhan giu)
 // Viec tre (mot lan)
 static lv_timer_t *s_defer;
 static void (*s_defer_fn)(void);
-
-// Trang cai game (PSRAM: thuoc tinh phai dat truoc khai bao bien, khong sau dau } cua struct)
-typedef struct {
-    jar_info_t info;
-    bool ok;
-    bool has_icon;
-    lv_image_dsc_t dsc;
-    uint16_t *px;                 // PSRAM, cap phat 1 lan
-    lv_obj_t *wait;
-    lv_obj_t *btn;
-} files_inst_t;
-EXT_RAM_BSS_ATTR static files_inst_t s_inst;
 
 static void dir_fill(fpage_t *p);
 static void root_build(void);
@@ -221,10 +209,6 @@ static void pg_pop_hook(void)
         s_sheet = NULL;               // bi xoa cung trang
         s_sheet_title = NULL;
         s_sheet_owner = NULL;
-    }
-    if (p->kind == PK_INSTALL) {
-        s_inst.wait = NULL;
-        s_inst.btn = NULL;
     }
     cancel_defer();
     free(p->list);
@@ -495,207 +479,6 @@ static void push_info(const char *full, const fs_entry_t *e)
 }
 
 // =====================================================================
-// Trang cai game JAR
-// =====================================================================
-
-static void inst_set_btn(const char *txt, bool enabled)
-{
-    if (!s_inst.btn) {
-        return;
-    }
-    lv_label_set_text(lv_obj_get_child(s_inst.btn, 0), txt);
-    if (enabled) {
-        lv_obj_remove_state(s_inst.btn, LV_STATE_DISABLED);
-    } else {
-        lv_obj_add_state(s_inst.btn, LV_STATE_DISABLED);
-    }
-}
-
-static void inst_do(void)
-{
-    fpage_t *p = top();
-    if (!p || p->kind != PK_INSTALL || !s_inst.ok) {
-        return;
-    }
-    esp_err_t err = ESP_FAIL;
-    if (io_enter(p->path)) {
-        err = j2me_reg_install(p->path, &s_inst.info);
-        io_leave(p->path);
-    }
-    if (err == ESP_OK || err == ESP_ERR_INVALID_STATE) {
-        inst_set_btn("Installed", false);
-        if (err == ESP_OK) {
-            char msg[64];
-            snprintf(msg, sizeof(msg), TR("%.50s installed"), s_inst.info.name);
-            notify_post(LV_SYMBOL_OK, msg);
-        }
-        return;
-    }
-    inst_set_btn("Install", true);
-    lv_label_set_text(p->status, err == ESP_ERR_NO_MEM ? "Too many games installed" : "Install failed");
-    ESP_LOGW(TAG, "install: %s", esp_err_to_name(err));
-}
-
-static void inst_click_cb(lv_event_t *e)
-{
-    (void)e;
-    if (!s_inst.btn || lv_obj_has_state(s_inst.btn, LV_STATE_DISABLED)) {
-        return;
-    }
-    fpage_t *p = top();
-    if (!p || p->kind != PK_INSTALL) {
-        return;
-    }
-    lv_label_set_text(p->status, "");
-    inst_set_btn("Installing...", false);
-    defer(inst_do, 80);           // de man hinh ve "Installing..." truoc khi bi chan ~1.3 s
-}
-
-static void inst_load(void)
-{
-    fpage_t *p = top();
-    if (!p || p->kind != PK_INSTALL) {
-        return;
-    }
-    lv_obj_t *c = p->content;
-    if (s_inst.wait) {
-        lv_obj_delete(s_inst.wait);
-        s_inst.wait = NULL;
-    }
-    bool io = io_enter(p->path);
-    s_inst.ok = io && jar_read_info(p->path, &s_inst.info) == ESP_OK;
-    s_inst.has_icon = false;
-    char sz[24] = "?";
-    if (s_inst.ok) {
-        struct stat st;
-        if (stat(p->path, &st) == 0) {
-            fs_format_size((uint64_t)st.st_size, sz, sizeof(sz));
-        }
-    }
-    if (!s_inst.px) {
-        s_inst.px = heap_caps_malloc(J2ME_ICON_SZ * J2ME_ICON_SZ * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    }
-
-    if (!s_inst.ok) {
-        if (io) {
-            io_leave(p->path);
-        }
-        lv_obj_t *w = label(c, LV_SYMBOL_WARNING, &lv_font_montserrat_48, LV_OPA_COVER);
-        lv_obj_set_style_text_color(w, THEME_ORANGE, 0);
-        label(c, "Not a J2ME game", &font_vi_20, LV_OPA_COVER);
-        lv_obj_t *s = label(c, base_name(p->path), &font_vi_12, LV_OPA_60);
-        lv_obj_set_width(s, LV_PCT(100));
-        lv_label_set_long_mode(s, LBL_DOTS);
-        lv_obj_set_style_text_align(s, LV_TEXT_ALIGN_CENTER, 0);
-        return;
-    }
-
-    if (s_inst.info.icon_path[0]) {
-        uint8_t *png = NULL;
-        size_t len = 0;
-        if (s_inst.px && jar_extract(p->path, s_inst.info.icon_path, &png, &len, ICON_PNG_MAX) == ESP_OK && png) {
-            if (jar_icon_rgb565(png, len, s_inst.px, J2ME_ICON_SZ) == ESP_OK) {
-                memset(&s_inst.dsc, 0, sizeof(s_inst.dsc));
-                s_inst.dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
-                s_inst.dsc.header.cf = LV_COLOR_FORMAT_RGB565;
-                s_inst.dsc.header.w = J2ME_ICON_SZ;
-                s_inst.dsc.header.h = J2ME_ICON_SZ;
-                s_inst.dsc.header.stride = J2ME_ICON_SZ * 2;
-                s_inst.dsc.data_size = J2ME_ICON_SZ * J2ME_ICON_SZ * 2;
-                s_inst.dsc.data = (const uint8_t *)s_inst.px;
-                s_inst.has_icon = true;
-            }
-        }
-        free(png);
-    }
-    if (io) {
-        io_leave(p->path);
-    }
-
-    if (s_inst.has_icon) {
-        lv_obj_t *im = lv_image_create(c);
-        lv_image_set_src(im, &s_inst.dsc);
-        lv_obj_set_size(im, J2ME_ICON_SZ, J2ME_ICON_SZ);
-        lv_obj_set_style_radius(im, 14, 0);
-        lv_obj_set_style_clip_corner(im, true, 0);
-    } else {
-        lv_obj_t *tile = lv_obj_create(c);
-        lv_obj_remove_style_all(tile);
-        lv_obj_set_size(tile, J2ME_ICON_SZ, J2ME_ICON_SZ);
-        lv_obj_set_style_radius(tile, 14, 0);
-        lv_obj_set_style_bg_color(tile, THEME_ACCENT, 0);
-        lv_obj_set_style_bg_opa(tile, LV_OPA_COVER, 0);
-        lv_obj_remove_flag(tile, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-        char g[2] = {s_inst.info.name[0] ? s_inst.info.name[0] : '?', 0};
-        if ((unsigned char)g[0] >= 0x80) {
-            g[0] = '?';
-        }
-        lv_obj_t *l = label(tile, g, &font_vi_28, LV_OPA_COVER);
-        lv_obj_center(l);
-    }
-
-    lv_obj_t *nm = label(c, s_inst.info.name, &font_vi_20, LV_OPA_COVER);
-    lv_obj_set_width(nm, LV_PCT(100));
-    lv_label_set_long_mode(nm, LBL_DOTS);
-    lv_obj_set_style_text_align(nm, LV_TEXT_ALIGN_CENTER, 0);
-
-    lv_obj_t *meta = label(c, "", &font_vi_12, LV_OPA_70);
-    lv_obj_set_width(meta, LV_PCT(100));
-    lv_label_set_long_mode(meta, LBL_WRAP);
-    lv_obj_set_style_text_align(meta, LV_TEXT_ALIGN_CENTER, 0);
-    lv_label_set_text_fmt(meta, "%s%s%s\n%s", s_inst.info.vendor[0] ? s_inst.info.vendor : "Unknown vendor",
-                          s_inst.info.version[0] ? "  -  v" : "", s_inst.info.version, sz);
-
-    bool installed = j2me_reg_find_path(p->path) != NULL;
-    s_inst.btn = kit_button(c, installed ? "Installed" : "Install", THEME_ACCENT);
-    if (installed) {
-        lv_obj_add_state(s_inst.btn, LV_STATE_DISABLED);
-    }
-    lv_obj_add_event_cb(s_inst.btn, inst_click_cb, LV_EVENT_CLICKED, NULL);
-
-    p->status = label(c, "", &font_vi_12, LV_OPA_COVER);
-    lv_obj_set_style_text_color(p->status, THEME_RED, 0);
-}
-
-static void push_install(const char *full, const char *name)
-{
-    (void)name;
-    fpage_t *p = page_push(PK_INSTALL, "Install", full);
-    if (!p) {
-        return;
-    }
-    uint16_t *keep_px = s_inst.px;
-    memset(&s_inst, 0, sizeof(s_inst));
-    s_inst.px = keep_px;
-    lv_obj_t *c = p->content;
-    lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(c, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_all(c, 12, 0);
-    lv_obj_set_style_pad_row(c, 8, 0);
-
-    lv_obj_t *w = lv_obj_create(c);
-    lv_obj_remove_style_all(w);
-    lv_obj_set_size(w, LV_PCT(100), LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(w, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(w, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_row(w, 10, 0);
-    lv_obj_set_style_pad_top(w, 60, 0);
-    s_inst.wait = w;
-    lv_obj_t *sp = lv_spinner_create(w);
-    lv_spinner_set_anim_params(sp, 1000, 270);
-    lv_obj_set_size(sp, 40, 40);
-    lv_obj_set_style_arc_width(sp, 4, 0);
-    lv_obj_set_style_arc_width(sp, 4, LV_PART_INDICATOR);
-    lv_obj_set_style_arc_color(sp, lv_color_white(), 0);
-    lv_obj_set_style_arc_opa(sp, LV_OPA_20, 0);
-    lv_obj_set_style_arc_color(sp, lv_color_white(), LV_PART_INDICATOR);
-    label(w, "Reading...", &font_vi_14, LV_OPA_80);
-
-    defer(inst_load, 320);        // sau khi hieu ung trang xong
-}
-
-// =====================================================================
 // Trang thu muc
 // =====================================================================
 
@@ -715,8 +498,6 @@ static void row_click_cb(lv_event_t *e)
     }
     if (en->is_dir) {
         push_dir(full, en->name);
-    } else if (en->kind == FS_JAR) {
-        push_install(full, en->name);
     } else if (en->kind == FS_AUDIO && (media_kind_of(en->name) == MEDIA_WAV || media_kind_of(en->name) == MEDIA_MP3)) {
         music_open_file(full);
     } else if (en->kind == FS_IMAGE && img_type_of(en->name) != IMG_NONE && is_sd_path(full)) {
@@ -1168,7 +949,6 @@ static void files_destroy(void)
     s_np = 0;
     memset(&s_root, 0, sizeof(s_root));
     s_sheet = s_sheet_title = s_sheet_owner = NULL;
-    s_inst.wait = s_inst.btn = NULL;
 }
 
 void files_trim(void)
@@ -1180,18 +960,12 @@ void files_trim(void)
         free(s_pg);
         s_pg = NULL;
     }
-    if (s_inst.px) {   // icon xem truoc trang cai jar; cap lai khi can
-        lv_image_cache_drop(&s_inst.dsc);
-        free(s_inst.px);
-        s_inst.px = NULL;
-        s_inst.has_icon = false;
-        memset(&s_inst.dsc, 0, sizeof(s_inst.dsc));
-    }
 }
 
 const app_desc_t app_files = {
     .name = "Files",
     .icon = LV_SYMBOL_DIRECTORY,
+    .icon_img = &glass_ico_files,
     .color = LV_COLOR_MAKE(0x0A, 0x84, 0xFF),
     .create = files_create,
     .destroy = files_destroy,

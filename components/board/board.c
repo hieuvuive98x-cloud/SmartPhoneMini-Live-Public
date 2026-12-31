@@ -20,12 +20,17 @@
 #include "esp_adc/adc_oneshot.h"
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_cali_scheme.h"
+#include "esp_heap_caps.h"
 #include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 
 static const char *TAG = "board";
 
 #define LCD_BUF_LINES       BOARD_LVGL_BUF_LINES
 #define LCD_BUF_PIXELS      (BOARD_LCD_H_RES * LCD_BUF_LINES)
+#define LCD_DMA_PIXELS      (BOARD_LCD_H_RES * BOARD_LCD_DMA_LINES)
+#define LCD_DMA_BYTES       (LCD_DMA_PIXELS * sizeof(uint16_t))
 
 #define BL_LEDC_MODE        LEDC_LOW_SPEED_MODE
 #define BL_LEDC_TIMER       LEDC_TIMER_0
@@ -80,6 +85,95 @@ static adc_oneshot_unit_handle_t s_adc;
 static adc_cali_handle_t s_adc_cali;
 static bool s_bl_ready;
 
+// Ping-pong bounce DMA tinh trong SRAM noi: LVGL ve vao buffer lon tren PSRAM,
+// flush chep + dao byte RGB565 tung dai 12 dong vao 2 buffer DMA xen ke (0 malloc/free).
+static uint16_t *s_dma_buf[2];
+static SemaphoreHandle_t s_dma_done;
+static bool s_dma_busy;
+static int s_dma_idx;
+static volatile bool s_flush_last_strip;
+
+static bool bounce_io_done_cb(esp_lcd_panel_io_handle_t panel_io,
+                              esp_lcd_panel_io_event_data_t *edata,
+                              void *user_ctx)
+{
+    (void)panel_io;
+    (void)edata;
+    lv_display_t *disp = (lv_display_t *)user_ctx;
+    BaseType_t hpw = pdFALSE;
+    if (s_dma_done) {
+        xSemaphoreGiveFromISR(s_dma_done, &hpw);
+    }
+    if (s_flush_last_strip) {
+        s_flush_last_strip = false;
+        lv_display_flush_ready(disp);
+    }
+    return hpw == pdTRUE;
+}
+
+static inline void copy_swap_rgb565(uint16_t *dst, const uint16_t *src, size_t px)
+{
+    if ((((uintptr_t)src | (uintptr_t)dst) & 3u) == 0) {
+        const uint32_t *s32 = (const uint32_t *)src;
+        uint32_t *d32 = (uint32_t *)dst;
+        size_t n32 = px >> 1;
+        for (size_t i = 0; i < n32; i++) {
+            uint32_t v = s32[i];
+            d32[i] = ((v & 0x00FF00FFu) << 8) | ((v & 0xFF00FF00u) >> 8);
+        }
+        if (px & 1u) {
+            dst[px - 1] = __builtin_bswap16(src[px - 1]);
+        }
+    } else {
+        for (size_t i = 0; i < px; i++) {
+            dst[i] = __builtin_bswap16(src[i]);
+        }
+    }
+}
+
+static void bounce_flush_cb(lv_display_t *drv, const lv_area_t *area, uint8_t *color_map)
+{
+    int32_t x1 = area->x1;
+    int32_t y1 = area->y1;
+    int32_t w = area->x2 - x1 + 1;
+    int32_t h = area->y2 - y1 + 1;
+    if (w <= 0 || h <= 0) {
+        lv_display_flush_ready(drv);
+        return;
+    }
+    int32_t max_rows = (int32_t)(LCD_DMA_PIXELS / (uint32_t)w);
+    if (max_rows < 1) {
+        max_rows = 1;
+    }
+    const uint16_t *src = (const uint16_t *)color_map;
+
+    for (int32_t y = 0; y < h; ) {
+        int32_t rows = h - y;
+        if (rows > max_rows) {
+            rows = max_rows;
+        }
+        bool is_last = (y + rows >= h);
+        uint16_t *dst = s_dma_buf[s_dma_idx];
+        copy_swap_rgb565(dst, src + (size_t)y * (size_t)w, (size_t)rows * (size_t)w);
+
+        if (s_dma_busy) {
+            xSemaphoreTake(s_dma_done, portMAX_DELAY);
+            s_dma_busy = false;
+        }
+        s_flush_last_strip = is_last;
+        s_dma_busy = true;
+        esp_err_t err = esp_lcd_panel_draw_bitmap(s_lcd_panel, x1, y1 + y, x1 + w, y1 + y + rows, dst);
+        if (err != ESP_OK) {
+            s_dma_busy = false;
+            s_flush_last_strip = false;
+            lv_display_flush_ready(drv);
+            return;
+        }
+        s_dma_idx ^= 1;
+        y += rows;
+    }
+}
+
 static esp_err_t i2c_init(void)
 {
     const i2c_master_bus_config_t cfg = {
@@ -101,7 +195,7 @@ static esp_err_t lcd_init(void)
         .miso_io_num = BOARD_LCD_MISO,
         .quadwp_io_num = -1,
         .quadhd_io_num = -1,
-        .max_transfer_sz = LCD_BUF_PIXELS * sizeof(uint16_t),
+        .max_transfer_sz = LCD_DMA_BYTES,
     };
     ESP_RETURN_ON_ERROR(spi_bus_initialize(BOARD_LCD_SPI_HOST, &bus_cfg, SPI_DMA_CH_AUTO),
                         TAG, "spi bus");
@@ -186,13 +280,27 @@ static esp_err_t lvgl_init(void)
         },
         .color_format = LV_COLOR_FORMAT_RGB565,
         .flags = {
-            .buff_dma = true,       // SPI DMA cần RAM nội DMA-capable
-            .buff_spiram = false,
-            .swap_bytes = true,     // RGB565 qua SPI cần đảo byte
+            .buff_dma = false,      // Khong ton 38.4 KB SRAM DMA: LVGL ve vao PSRAM, flush qua bounce DMA 11.5 KB
+            .buff_spiram = true,
+            .swap_bytes = false,    // Dao byte RGB565 gop luon luc chep PSRAM -> DMA bounce (nhanh gap 2 lan)
         },
     };
+    s_dma_done = xSemaphoreCreateBinary();
+    s_dma_buf[0] = heap_caps_aligned_alloc(4, LCD_DMA_BYTES, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    s_dma_buf[1] = heap_caps_aligned_alloc(4, LCD_DMA_BYTES, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    ESP_RETURN_ON_FALSE(s_dma_done && s_dma_buf[0] && s_dma_buf[1], ESP_ERR_NO_MEM, TAG, "lcd dma bounce");
+
     s_disp = lvgl_port_add_disp(&disp_cfg);
     ESP_RETURN_ON_FALSE(s_disp, ESP_FAIL, TAG, "add disp");
+
+    if (lvgl_port_lock(0)) {
+        const esp_lcd_panel_io_callbacks_t io_cbs = {
+            .on_color_trans_done = bounce_io_done_cb,
+        };
+        esp_lcd_panel_io_register_event_callbacks(s_lcd_io, &io_cbs, s_disp);
+        lv_display_set_flush_cb(s_disp, bounce_flush_cb);
+        lvgl_port_unlock();
+    }
 
     const lvgl_port_touch_cfg_t touch_cfg = {
         .disp = s_disp,

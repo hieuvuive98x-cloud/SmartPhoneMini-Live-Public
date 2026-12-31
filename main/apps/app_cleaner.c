@@ -12,6 +12,7 @@
 // Buoc can LVGL / trang thai cua app khac chay duoi lvgl_port_lock (ngan); viec file ngoai khoa.
 // Dang co viec dai ghi bo nho (storage_job_busy) -> nut tat + ly do; khong ngat viec do.
 #include "apps/apps.h"
+#include "ui/glass_icons.h"
 #include "ui/i18n.h"
 #include "ui/font_vi.h"
 
@@ -28,7 +29,6 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/idf_additions.h"
-#include "sys/j2me_vm.h"
 #include "sys/sdcard.h"
 #include "sys/storage.h"
 #define BUSY_MSG "Another task is running"
@@ -268,10 +268,7 @@ static void locked(void (*fn)(void))
 
 static void step_close_bg(void)
 {
-    // app_mgr chi giu 1 app (chinh Cleaner); con lai: may ao J2ME dang giai phong. Nhac khong dung.
-    if (j2me_vm_busy()) {
-        j2me_vm_stop();
-    }
+    // app_mgr chi giu 1 app (chinh Cleaner); nhac nen giu nguyen.
 }
 
 static void step_caches(void)
@@ -301,13 +298,9 @@ static bool sd_junk_ok(const char *name)
         return false;
     }
     if (ends_with(name, ".lay")) {
-        if (j2me_vm_busy()) {
-            return false;         // VM ghi .lay luc mo game
-        }
-        // Chi xoa cache do tu dong ('T'/'K'); lua chon cua nguoi dung ('t'/'k', ban cu chua chuyen
-        // sang /sdcard/PhoneData/j2me) thi giu. Goi trong sdcard_io_begin.
-        char p[NAME_MAX_LEN + 16];
-        snprintf(p, sizeof(p), SDCARD_ROOT "/j2me/%s", name);
+        // Chi xoa cache do tu dong ('T'/'K') con sot lai.
+        char p[NAME_MAX_LEN + 24];
+        snprintf(p, sizeof(p), SDCARD_ROOT "/j2me/%.127s", name);
         FILE *f = fopen(p, "r");
         int c = f ? fgetc(f) : EOF;
         if (f) {
@@ -416,9 +409,6 @@ static void worker(void *arg)
 
         post_step("Closing background apps...");
         locked(step_close_bg);
-        for (int i = 0; i < 60 && j2me_vm_busy(); i++) {
-            vTaskDelay(pdMS_TO_TICKS(50));
-        }
         snap_all(&b);
         log_step(1, "close apps", &a, &b, t0);
 
@@ -622,6 +612,7 @@ static void cleaner_destroy(void)
 const app_desc_t app_cleaner = {
     .name = "Cleaner",
     .icon = LV_SYMBOL_TRASH,
+    .icon_img = &glass_ico_cleaner,
     .color = LV_COLOR_MAKE(0x30, 0xD1, 0x58),
     .create = cleaner_create,
     .destroy = cleaner_destroy,

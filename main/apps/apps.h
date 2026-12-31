@@ -3,7 +3,6 @@
 #pragma once
 
 #include "ui/app_mgr.h"
-#include "sys/j2me_reg.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -12,7 +11,7 @@ extern "C" {
 extern const app_desc_t app_settings, app_calc, app_clock;
 extern const app_desc_t app_weather, app_notes, app_calendar, app_flashlight, app_system;
 extern const app_desc_t app_reminders, app_sketch, app_converter, app_currency;
-extern const app_desc_t app_2048, app_snake, app_tictactoe, app_games, app_files, app_music;
+extern const app_desc_t app_files, app_music;
 extern const app_desc_t app_photos;
 extern const app_desc_t app_youtube;
 extern const app_desc_t app_assistant;
@@ -21,9 +20,6 @@ extern const app_desc_t app_cleaner;
 extern const app_desc_t *const app_dock[3];    // {&app_settings, &app_clock, &app_calc}
 extern const app_desc_t *const app_grid[];     // định nghĩa trong apps/apps.c
 extern const int app_grid_count;
-
-// app_desc_t động cho game J2ME đã cài (trang thông tin tạm; Đợt C thay create bằng bộ chạy game).
-const app_desc_t *j2me_app_for(const j2me_game_t *g);
 
 // Mo app Music va phat `path` (.wav/.mp3) cung cac file nhac cung thu muc (theo ten). Goi trong ngu canh LVGL.
 void music_open_file(const char *path);

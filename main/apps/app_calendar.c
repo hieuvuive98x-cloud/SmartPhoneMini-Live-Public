@@ -10,6 +10,7 @@
 // - Không timer, không tài nguyên ngoài LVGL. Con trỏ tĩnh xoá trong destroy(); handler
 //   LV_EVENT_DELETE chỉ xoá khi đúng object (mở lại app trong lúc hiệu ứng đóng).
 #include "apps/apps.h"
+#include "ui/glass_icons.h"
 #include "ui/i18n.h"
 #include "ui/font_vi.h"
 
@@ -235,6 +236,7 @@ static void calendar_destroy(void)
 const app_desc_t app_calendar = {
     .name = "Calendar",
     .icon = "31",
+    .icon_img = &glass_ico_calendar,
     .color = LV_COLOR_MAKE(0xFF, 0x45, 0x3A),
     .create = calendar_create,
     .destroy = calendar_destroy,

@@ -13,6 +13,7 @@
 // - destroy(): xoá cả hai timer. Các object do app_mgr xoá; không có handler LV_EVENT_DELETE
 //   nên mở lại app trong lúc hiệu ứng đóng không ảnh hưởng con trỏ mới.
 #include "apps/apps.h"
+#include "ui/glass_icons.h"
 #include "ui/i18n.h"
 #include "ui/font_vi.h"
 
@@ -806,6 +807,7 @@ static void clock_destroy(void)
 const app_desc_t app_clock = {
     .name = "Clock",
     .icon = LV_SYMBOL_BELL,
+    .icon_img = &glass_ico_clock,
     .color = LV_COLOR_MAKE(0x1C, 0x1C, 0x1E),
     .create = clock_create,
     .destroy = clock_destroy,

@@ -3,6 +3,7 @@
 // deu dat trong PSRAM de tranh tran/phan manh SRAM noi va giu hinh anh muot, khong vo hinh.
 #include "apps/apps.h"
 
+#include "ui/glass_icons.h"
 #include <errno.h>
 #include <math.h>
 #include <stdbool.h>
@@ -810,6 +811,13 @@ static const char *turn_arrow_str(int code)
     }
 }
 
+static void set_lbl_if_changed(lv_obj_t *lbl, const char *txt)
+{
+    if (lbl && txt && strcmp(lv_label_get_text(lbl), txt) != 0) {
+        i18n_label_raw(lbl, txt);
+    }
+}
+
 static void hud_timer_cb(lv_timer_t *t)
 {
     (void)t;
@@ -819,36 +827,42 @@ static void hud_timer_cb(lv_timer_t *t)
     // Giu man hinh sang khi dang xem HUD dan duong
     lv_display_trigger_activity(NULL);
 
-    // Cap nhat dong ho & pin o dock trai
+    // Cap nhat dong ho & pin o dock trai (chi doi khi khac de tranh invalidate LVGL moi 350ms)
     char buf[96];
     if (timesync_is_valid()) {
         time_t now = time(NULL);
         struct tm tm_now;
         localtime_r(&now, &tm_now);
         snprintf(buf, sizeof(buf), "%02d:%02d", tm_now.tm_hour, tm_now.tm_min);
-        i18n_label_raw(m->dock_time, buf);
+        set_lbl_if_changed(m->dock_time, buf);
     }
     int bp = board_battery_percent();
     if (bp >= 0) {
         snprintf(buf, sizeof(buf), "%d%%", bp);
-        i18n_label_raw(m->dock_bat, buf);
+        set_lbl_if_changed(m->dock_bat, buf);
     }
 
     ride_nav_t nav;
     ride_ble_get(&nav);
 
-    lv_obj_set_style_text_color(m->dock_ble, lv_color_hex(nav.connected ? 0x38B6FF : 0x5A6678), 0);
+    lv_color_t ble_col = lv_color_hex(nav.connected ? 0x38B6FF : 0x5A6678);
+    if (!lv_color_eq(lv_obj_get_style_text_color(m->dock_ble, 0), ble_col)) {
+        lv_obj_set_style_text_color(m->dock_ble, ble_col, 0);
+    }
 
     // Cap nhat toc do & vong canh bao gioi han
     snprintf(buf, sizeof(buf), "%d", nav.speed_kmh);
-    i18n_label_raw(m->spd_val, buf);
+    set_lbl_if_changed(m->spd_val, buf);
     bool over = nav.speed_limit > 0 && nav.speed_kmh > nav.speed_limit;
-    lv_obj_set_style_border_color(m->spd_ring, lv_color_hex(over ? 0xFF453A : (nav.connected ? 0x64D2FF : 0x7A869A)), 0);
+    lv_color_t ring_col = lv_color_hex(over ? 0xFF453A : (nav.connected ? 0x64D2FF : 0x7A869A));
+    if (!lv_color_eq(lv_obj_get_style_border_color(m->spd_ring, 0), ring_col)) {
+        lv_obj_set_style_border_color(m->spd_ring, ring_col, 0);
+    }
     if (nav.speed_limit > 0) {
         snprintf(buf, sizeof(buf), "MAX %d", nav.speed_limit);
-        i18n_label_raw(m->lim_lbl, buf);
+        set_lbl_if_changed(m->lim_lbl, buf);
     } else {
-        i18n_label_raw(m->lim_lbl, "km/h");
+        set_lbl_if_changed(m->lim_lbl, "km/h");
     }
 
     // Thanh chi duong phia tren
@@ -858,23 +872,23 @@ static void hud_timer_cb(lv_timer_t *t)
         } else {
             snprintf(buf, sizeof(buf), "%s%s", turn_arrow_str(nav.turn_code), nav.nav_text);
         }
-        i18n_label_raw(m->top_lbl, buf);
+        set_lbl_if_changed(m->top_lbl, buf);
     } else if (nav.connected) {
         snprintf(buf, sizeof(buf), "BLE GPS - Z%d%s", m->zoom,
                  wifi_mgr_get_state() == WIFI_MGR_CONNECTED ? " - OSM" : " - Offline");
-        i18n_label_raw(m->top_lbl, buf);
+        set_lbl_if_changed(m->top_lbl, buf);
     } else {
-        i18n_label_raw(m->top_lbl, "Chờ BLE: SmartPhoneMini-HUD");
+        set_lbl_if_changed(m->top_lbl, "Chờ BLE: SmartPhoneMini-HUD");
     }
 
     // Nhan ten duong / thanh pho phia duoi
     if (nav.road[0]) {
-        i18n_label_raw(m->road_lbl, nav.road);
+        set_lbl_if_changed(m->road_lbl, nav.road);
     } else if (nav.city[0]) {
-        i18n_label_raw(m->road_lbl, nav.city);
+        set_lbl_if_changed(m->road_lbl, nav.city);
     } else {
         snprintf(buf, sizeof(buf), "%.4f, %.4f", m->center_lat, m->center_lon);
-        i18n_label_raw(m->road_lbl, buf);
+        set_lbl_if_changed(m->road_lbl, buf);
     }
 
     // Tu dong bam theo GPS dien thoai (hoac vi tri IP dinh vi)
@@ -1192,11 +1206,11 @@ static void map_create(lv_obj_t *content)
         return;
     }
 
-    // CHE DO CHUYEN BAN DO (nhu firmware doc lap): tam tat AI nghe ngam WakeNet9 + dung nhac + tat LED
-    // de don 100% CPU (2x240MHz) & RAM/PSRAM cho Ban do 5000 diem + BLE GPS muot nhat!
+    // CHE DO CHUYEN BAN DO (nhu firmware doc lap): tam dung AI nghe ngam trong RAM (khong ghi NVS)
+    // + dung nhac + tat LED de don toan bo CPU & RAM cho Ban do + BLE GPS muot nhat!
     m->saved_bg_wake = glive_bg_is_enabled();
     if (m->saved_bg_wake) {
-        glive_bg_set_enabled(false);
+        glive_bg_pause(true);
         ESP_LOGI(TAG, "Dedicated Map Mode: paused background AI wake listener");
     }
     player_stop();
@@ -1318,10 +1332,10 @@ static void map_destroy(void)
     }
     set_landscape(false);
 
-    // Dung quang ba BLE khi thoat app Ban do & khoi phuc AI nghe ngam (neu truoc do dang bat)
+    // Dung quang ba BLE khi thoat app Ban do & khoi phuc AI nghe ngam (chi trong RAM, khong ghi NVS)
     ride_ble_stop();
     if (m->saved_bg_wake) {
-        glive_bg_set_enabled(true);
+        glive_bg_pause(false);
         ESP_LOGI(TAG, "Exited Map Mode: restored background AI wake listener");
     }
 
@@ -1334,6 +1348,7 @@ static void map_destroy(void)
 const app_desc_t app_map = {
     .name = "Bản đồ",
     .icon = LV_SYMBOL_GPS,
+    .icon_img = &glass_ico_map,
     .color = LV_COLOR_MAKE(0x0A, 0x6E, 0xBD),
     .create = map_create,
     .destroy = map_destroy,

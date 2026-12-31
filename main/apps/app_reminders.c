@@ -5,6 +5,7 @@
 // - Nút "+" trên thanh tiêu đề → trang con: textarea 1 dòng + bàn phím; OK = thêm và quay lại.
 // - Hàng được dựng lại sau mỗi thay đổi qua lv_async_call (không xoá hàng trong sự kiện của chính nó).
 #include "apps/apps.h"
+#include "ui/glass_icons.h"
 #include "ui/font_vi.h"
 
 #include <string.h>
@@ -231,6 +232,7 @@ static void reminders_destroy(void)
 const app_desc_t app_reminders = {
     .name = "Reminders",
     .icon = LV_SYMBOL_LIST,
+    .icon_img = &glass_ico_reminders,
     .color = LV_COLOR_MAKE(0xFF, 0x9F, 0x0A),
     .create = reminders_create,
     .destroy = reminders_destroy,

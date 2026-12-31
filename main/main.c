@@ -14,7 +14,6 @@
 #include "sys/storage.h"
 #include "sys/sdcard.h"
 #include "sys/sdstore.h"
-#include "sys/j2me_reg.h"
 #include "sys/audio.h"
 #include "sys/player.h"
 #include "sys/gemini_live.h"
@@ -112,14 +111,7 @@ void app_main(void)
         ESP_LOGE(TAG, "sdcard_init: %s", esp_err_to_name(err));
     }
 
-    // Game J2ME da cai: home_init chay truoc storage nen dung lai luoi sau khi nap danh sach
-    j2me_reg_load();
-    j2me_reg_set_listener(home_rebuild);
-    if (lvgl_port_lock(0)) {
-        home_rebuild();
-        lvgl_port_unlock();
-    }
-    // Ghi chu / ban ve / game con o noi bo -> chuyen nen len the (task RAM noi, khong chan UI)
+    // Ghi chu / ban ve con o noi bo -> chuyen nen len the (task RAM noi, khong chan UI)
     sdstore_init();
     player_init();
     glive_bg_init();

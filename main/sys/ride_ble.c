@@ -14,11 +14,42 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
-#include "freertos/portmacro.h"
+#include "freertos/semphr.h"
 
 static const char *TAG = "ride_ble";
 
-static portMUX_TYPE s_nav_mux = portMUX_INITIALIZER_UNLOCKED;
+// Mutex thay vi spinlock taskENTER_CRITICAL: tranh tat ngat CPU khi memcpy 40 KB PSRAM
+// hoac tinh toan double (cos/sqrt), giup loai bo giat am thanh / vo hinh SPI / rot BLE.
+static DRAM_ATTR SemaphoreHandle_t s_nav_mtx;
+
+static void nav_lock(void)
+{
+    SemaphoreHandle_t m = __atomic_load_n(&s_nav_mtx, __ATOMIC_ACQUIRE);
+    if (!m) {
+        SemaphoreHandle_t cand = xSemaphoreCreateMutex();
+        SemaphoreHandle_t expected = NULL;
+        if (cand && __atomic_compare_exchange_n(&s_nav_mtx, &expected, cand, false,
+                                                __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            m = cand;
+        } else {
+            if (cand) {
+                vSemaphoreDelete(cand);
+            }
+            m = expected;
+        }
+    }
+    if (m) {
+        xSemaphoreTake(m, portMAX_DELAY);
+    }
+}
+
+static void nav_unlock(void)
+{
+    SemaphoreHandle_t m = __atomic_load_n(&s_nav_mtx, __ATOMIC_ACQUIRE);
+    if (m) {
+        xSemaphoreGive(m);
+    }
+}
 static ride_nav_t s_nav = {
     .lat = 21.028511,
     .lon = 105.854200,
@@ -89,7 +120,7 @@ static void append_route_array(const cJSON *arr, bool reset_first)
             }
         }
     }
-    taskENTER_CRITICAL(&s_nav_mux);
+    nav_lock();
     if (reset_first) {
         s_route_n = 0;
     }
@@ -97,7 +128,7 @@ static void append_route_array(const cJSON *arr, bool reset_first)
         s_route[s_route_n++] = pts[i];
     }
     s_path_gen++;
-    taskEXIT_CRITICAL(&s_nav_mux);
+    nav_unlock();
 }
 
 void ride_ble_feed_json(const char *json)
@@ -127,9 +158,9 @@ void ride_ble_feed_json(const char *json)
         else if (strcmp(cmd->valuestring, "theme") == 0) code = RIDE_CMD_TOGGLE_THEME;
         else if (strcmp(cmd->valuestring, "lock_gps") == 0) code = RIDE_CMD_TOGGLE_LOCK;
         if (code != RIDE_CMD_NONE) {
-            taskENTER_CRITICAL(&s_nav_mux);
+            nav_lock();
             s_pending_cmd = code;
-            taskEXIT_CRITICAL(&s_nav_mux);
+            nav_unlock();
         }
     }
     const cJSON *rt_rst = cJSON_GetObjectItem(root, "rt_rst");
@@ -144,9 +175,9 @@ void ride_ble_feed_json(const char *json)
 
     // Goi thong tin GPS / toc do / chi duong
     ride_nav_t tmp;
-    taskENTER_CRITICAL(&s_nav_mux);
+    nav_lock();
     tmp = s_nav;
-    taskEXIT_CRITICAL(&s_nav_mux);
+    nav_unlock();
 
     bool got_gps = false;
     double new_lat = tmp.lat, new_lon = tmp.lon;
@@ -198,12 +229,12 @@ void ride_ble_feed_json(const char *json)
     tmp.connected = true;
     tmp.last_rx_us = esp_timer_get_time();
 
-    taskENTER_CRITICAL(&s_nav_mux);
+    nav_lock();
     s_nav = tmp;
     if (got_gps) {
         trail_push_locked(new_lat, new_lon);
     }
-    taskEXIT_CRITICAL(&s_nav_mux);
+    nav_unlock();
 
     cJSON_Delete(root);
 }
@@ -327,9 +358,9 @@ static int gap_event_cb(struct ble_gap_event *ev, void *arg)
         if (ev->connect.status == 0) {
             s_conn_handle = ev->connect.conn_handle;
             s_rx_len = 0;
-            taskENTER_CRITICAL(&s_nav_mux);
+            nav_lock();
             s_nav.connected = true;
-            taskEXIT_CRITICAL(&s_nav_mux);
+            nav_unlock();
             ESP_LOGI(TAG, "BLE phone connected (handle=%u)", s_conn_handle);
         } else if (s_want_adv) {
             start_advertising();
@@ -339,9 +370,9 @@ static int gap_event_cb(struct ble_gap_event *ev, void *arg)
     case BLE_GAP_EVENT_DISCONNECT:
         s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
         s_rx_len = 0;
-        taskENTER_CRITICAL(&s_nav_mux);
+        nav_lock();
         s_nav.connected = false;
-        taskEXIT_CRITICAL(&s_nav_mux);
+        nav_unlock();
         ESP_LOGI(TAG, "BLE phone disconnected (reason=%d)", ev->disconnect.reason);
         if (s_want_adv) {
             start_advertising();
@@ -474,7 +505,7 @@ void ride_ble_stop(void)
         ble_gap_adv_stop();
     }
     if (s_conn_handle != BLE_HS_CONN_HANDLE_NONE) {
-        ble_gap_terminate(s_conn_handle, BLE_ERR_REM_USER_TERM_CONN);
+        ble_gap_terminate(s_conn_handle, BLE_ERR_REM_USER_CONN_TERM);
     }
 }
 
@@ -497,17 +528,17 @@ void ride_ble_get(ride_nav_t *out)
     if (!out) {
         return;
     }
-    taskENTER_CRITICAL(&s_nav_mux);
+    nav_lock();
     *out = s_nav;
-    taskEXIT_CRITICAL(&s_nav_mux);
+    nav_unlock();
 }
 
 bool ride_ble_connected(void)
 {
     bool c;
-    taskENTER_CRITICAL(&s_nav_mux);
+    nav_lock();
     c = s_nav.connected;
-    taskEXIT_CRITICAL(&s_nav_mux);
+    nav_unlock();
     return c;
 }
 
@@ -517,12 +548,12 @@ int ride_ble_get_route(ride_pt_t *out, int max_pts)
         return 0;
     }
     int n;
-    taskENTER_CRITICAL(&s_nav_mux);
+    nav_lock();
     n = s_route_n < max_pts ? s_route_n : max_pts;
     if (n > 0) {
         memcpy(out, s_route, (size_t)n * sizeof(ride_pt_t));
     }
-    taskEXIT_CRITICAL(&s_nav_mux);
+    nav_unlock();
     return n;
 }
 
@@ -532,47 +563,47 @@ int ride_ble_get_trail(ride_pt_t *out, int max_pts)
         return 0;
     }
     int n;
-    taskENTER_CRITICAL(&s_nav_mux);
+    nav_lock();
     n = s_trail_n < max_pts ? s_trail_n : max_pts;
     if (n > 0) {
         memcpy(out, s_trail, (size_t)n * sizeof(ride_pt_t));
     }
-    taskEXIT_CRITICAL(&s_nav_mux);
+    nav_unlock();
     return n;
 }
 
 uint32_t ride_ble_path_gen(void)
 {
     uint32_t g;
-    taskENTER_CRITICAL(&s_nav_mux);
+    nav_lock();
     g = s_path_gen;
-    taskEXIT_CRITICAL(&s_nav_mux);
+    nav_unlock();
     return g;
 }
 
 void ride_ble_clear_trail(void)
 {
-    taskENTER_CRITICAL(&s_nav_mux);
+    nav_lock();
     s_trail_n = 0;
     s_path_gen++;
-    taskEXIT_CRITICAL(&s_nav_mux);
+    nav_unlock();
 }
 
 void ride_ble_clear_route(void)
 {
-    taskENTER_CRITICAL(&s_nav_mux);
+    nav_lock();
     s_route_n = 0;
     s_path_gen++;
-    taskEXIT_CRITICAL(&s_nav_mux);
+    nav_unlock();
 }
 
 int ride_ble_take_cmd(void)
 {
     int c;
-    taskENTER_CRITICAL(&s_nav_mux);
+    nav_lock();
     c = s_pending_cmd;
     s_pending_cmd = RIDE_CMD_NONE;
-    taskEXIT_CRITICAL(&s_nav_mux);
+    nav_unlock();
     return c;
 }
 
@@ -581,7 +612,7 @@ void ride_ble_set_fallback_loc(double lat, double lon, const char *city)
     if (lat < -85.0 || lat > 85.0 || lon < -180.0 || lon > 180.0 || (lat == 0.0 && lon == 0.0)) {
         return;
     }
-    taskENTER_CRITICAL(&s_nav_mux);
+    nav_lock();
     if (!s_nav.has_gps) {
         s_nav.lat = lat;
         s_nav.lon = lon;
@@ -590,5 +621,5 @@ void ride_ble_set_fallback_loc(double lat, double lon, const char *city)
             snprintf(s_nav.city, sizeof(s_nav.city), "%s", city);
         }
     }
-    taskEXIT_CRITICAL(&s_nav_mux);
+    nav_unlock();
 }
