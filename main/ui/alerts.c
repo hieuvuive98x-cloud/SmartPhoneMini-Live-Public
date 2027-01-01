@@ -206,11 +206,7 @@ bool timer_paused(void)
 
 static void led_restore(void)
 {
-    if (torch_is_on()) {
-        torch_set(true);   // áp lại màu đèn pin
-    } else {
-        board_rgb_set(0, 0, 0);
-    }
+    board_rgb_set(0, 0, 0);
 }
 
 void alerts_dismiss(void)

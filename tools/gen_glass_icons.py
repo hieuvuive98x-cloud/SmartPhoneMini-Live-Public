@@ -144,75 +144,69 @@ def frost_noise(x, y):
 
 # ---------------- Frosted Glass Base Plate ----------------
 
-def render_glass_base(x, y, accent1, accent2, dark_tint=(0.08, 0.11, 0.19)):
-    """Dribbble Liquid/Frosted Glass squircle plate with Fresnel rim & caustic glow."""
-    d = sd_squircle(x, y, 25.4, power=4.4)
+def render_glass_base(x, y, accent1, accent2, dark_tint=(0.06, 0.12, 0.24)):
+    """Apple iOS 26 Liquid Glass circular lens with chromatic Fresnel rim & crystal translucency."""
+    d = sd_circle(x, y, 0.0, 0.0, 25.8)
     if d > 2.6:
         return (0.0, 0.0, 0.0, 0.0)
 
-    # Soft bottom drop shadow outside the squircle
+    # Soft bottom drop shadow outside the glass orb
     if d > 0.0:
-        d_sh = sd_squircle(x, y - 1.3, 25.2, power=4.4)
+        d_sh = sd_circle(x, y - 1.3, 0.0, 0.0, 25.6)
         sh_a = clamp(math.exp(-max(d_sh, 0.0) * 1.45) * 0.34)
-        # Anti-aliased transition right at the rim
         edge = cov(d, 0.95)
         if edge <= 0.001:
-            return (0.02, 0.03, 0.07, sh_a)
+            return (0.01, 0.02, 0.06, sh_a)
 
     edge = cov(d, 0.95)
-    # Normalized coords -1..1
-    nx = x / 26.0
-    ny = y / 26.0
+    nx = x / 25.8
+    ny = y / 25.8
+    r_norm = clamp(math.hypot(nx, ny))
 
-    # 1. Translucent smoked frosted glass base (lets live wallpaper softly refract through!)
-    # Diagonal blend between dark frosted glass and subtle accent tint
-    diag = clamp((nx * 0.55 + ny * 0.75 + 1.0) * 0.5)
+    # 1. Crystal-clear translucent lens body (center stays airy so live wallpaper refracts through!)
+    diag = clamp((nx * 0.50 + ny * 0.80 + 1.0) * 0.5)
     tint = mix3(accent1, accent2, diag)
-    base_col = mix3(dark_tint, tint, 0.28)
+    base_col = mix3(dark_tint, tint, 0.36)
 
-    # 2. Inner colored light bloom (bottom-right + soft top-left secondary caustic)
-    g1 = math.exp(-((x - 7.5) ** 2 + (y - 8.5) ** 2) / 290.0)
-    g2 = math.exp(-((x + 9.0) ** 2 + (y + 9.5) ** 2) / 340.0)
-    base_col = (
-        clamp(base_col[0] + accent2[0] * g1 * 0.42 + accent1[0] * g2 * 0.28),
-        clamp(base_col[1] + accent2[1] * g1 * 0.42 + accent1[1] * g2 * 0.28),
-        clamp(base_col[2] + accent2[2] * g1 * 0.42 + accent1[2] * g2 * 0.28),
-    )
+    # 2. Curved glass chromatic refraction band near perimeter (mimics iOS 26 blue/crimson prism edge)
+    refract_ring = smoothstep(0.56, 0.96, r_norm)
+    prism_a = mix3((0.28, 0.66, 1.0), accent1, 0.55)
+    prism_b = mix3((0.92, 0.28, 0.42), accent2, 0.55)
+    prism_col = mix3(prism_a, prism_b, clamp((nx * 0.65 - ny * 0.55 + 0.55)))
+    base_col = mix3(base_col, prism_col, refract_ring * 0.52)
 
-    # 3. Diagonal frosted glass specular reflection (crisp, refined top-left sweep)
-    sheen_band = smoothstep(0.65, -0.85, nx * 0.65 + ny * 0.85)
-    top_dome = math.exp(-((x + 5.0) ** 2 / 300.0 + (y + 20.0) ** 2 / 75.0))
-    spec = sheen_band * 0.14 + top_dome * 0.16
+    # 3. Soft internal dome specular reflection (top-left bright caustic arc)
+    sheen_band = smoothstep(0.55, -0.90, nx * 0.55 + ny * 0.85)
+    top_dome = math.exp(-((x + 3.0) ** 2 / 220.0 + (y + 19.5) ** 2 / 55.0))
+    spec = sheen_band * 0.16 + top_dome * 0.30
 
-    # Micro-frost grain
-    grain = frost_noise(x, y) * 0.020
+    grain = frost_noise(x, y) * 0.014
     col = (
         clamp(base_col[0] + spec + grain),
         clamp(base_col[1] + spec + grain),
-        clamp(base_col[2] + spec * 1.04 + grain),
+        clamp(base_col[2] + spec * 1.05 + grain),
     )
 
-    # Frosted plate alpha (~180..210/255 = genuinely translucent glass on dark wallpapers!)
-    plate_a = mix(0.73, 0.83, sheen_band * 0.35 + g1 * 0.35)
+    # Translucent crystal center (~0.46) rising toward dense refractive glass rim (~0.84)
+    plate_a = mix(0.46, 0.80, refract_ring * 0.72 + sheen_band * 0.18)
 
-    # 4. Crisp 1.3px luminous Fresnel glass bevel rim (sharp white top-left, colored caustic bottom-right)
-    rim_mask = smoothstep(-1.75, -0.45, d) * smoothstep(0.55, -0.30, d)
-    tl_weight = clamp((-nx * 0.72 - ny * 0.76 + 0.45) * 0.95)
-    br_weight = clamp((nx * 0.65 + ny * 0.75 + 0.25) * 0.82)
-    rim_col = mix3(mix3((0.74, 0.86, 1.0), tint, 0.58), (1.0, 1.0, 1.0), tl_weight)
-    rim_strength = clamp(tl_weight * 0.82 + br_weight * 0.50 + 0.12)
+    # 4. Crisp 1.8px luminous Fresnel glass rim (bright specular white top-left + icy cyan bottom-right)
+    rim_mask = smoothstep(-2.15, -0.45, d) * smoothstep(0.55, -0.25, d)
+    tl_weight = clamp((-nx * 0.68 - ny * 0.78 + 0.45) * 1.05)
+    br_weight = clamp((nx * 0.62 + ny * 0.78 + 0.28) * 0.90)
+    rim_col = mix3(mix3((0.76, 0.90, 1.0), prism_col, 0.35), (1.0, 1.0, 1.0), tl_weight)
+    rim_strength = clamp(tl_weight * 0.94 + br_weight * 0.68 + 0.18)
     col = mix3(col, rim_col, rim_mask * rim_strength)
-    plate_a = clamp(plate_a + rim_mask * 0.22)
+    plate_a = clamp(plate_a + rim_mask * 0.34)
 
-    # Subtle inner hairline glow just inside top edge
-    top_pill = math.exp(-((x) ** 2 / 120.0 + (y + 24.1) ** 2 / 1.1)) * 0.40
-    col = (clamp(col[0] + top_pill), clamp(col[1] + top_pill), clamp(col[2] + top_pill))
+    # Hairline top specular crescent inside the lens
+    top_arc = math.exp(-((x) ** 2 / 140.0 + (y + 23.6) ** 2 / 1.3)) * 0.55
+    col = (clamp(col[0] + top_arc), clamp(col[1] + top_arc), clamp(col[2] + top_arc))
 
-    # Composite edge AA with soft exterior drop shadow
     if d > -0.6:
-        d_sh = sd_squircle(x, y - 1.3, 25.2, power=4.4)
+        d_sh = sd_circle(x, y - 1.3, 0.0, 0.0, 25.6)
         sh_a = clamp(math.exp(-max(d_sh, 0.0) * 1.45) * 0.34)
-        bg_sh = (0.02, 0.03, 0.07, sh_a)
+        bg_sh = (0.01, 0.02, 0.06, sh_a)
         fg_pl = (col[0], col[1], col[2], plate_a * edge)
         return over(bg_sh, fg_pl)
 
@@ -577,15 +571,9 @@ def icon_cleaner(x, y):
 ICONS = [
     ("settings", icon_settings),
     ("clock", icon_clock),
-    ("calc", icon_calc),
     ("weather", icon_weather),
     ("notes", icon_notes),
     ("calendar", icon_calendar),
-    ("reminders", icon_reminders),
-    ("sketch", icon_sketch),
-    ("flashlight", icon_flashlight),
-    ("converter", icon_converter),
-    ("currency", icon_currency),
     ("system", icon_system),
     ("files", icon_files),
     ("music", icon_music),

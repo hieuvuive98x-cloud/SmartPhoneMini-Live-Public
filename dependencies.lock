@@ -162,7 +162,7 @@ dependencies:
   idf:
     source:
       type: idf
-    version: 5.4.1
+    version: 5.4.5
   lvgl/lvgl:
     component_hash: 86513f796e0ea4ffdff9f59463996e174aa76ffcd45ff2456f425db0ef6c722b
     dependencies:
@@ -188,8 +188,7 @@ dependencies:
       registry_url: https://components.espressif.com
       require: private
       rules:
-      - if: idf_version >=5.5 && $CONFIG{LV_USE_LZ4} == True && $CONFIG{LV_USE_LZ4_INTERNAL}
-          == False
+      - if: idf_version >=5.5 && $CONFIG{LV_USE_LZ4} == True && $CONFIG{LV_USE_LZ4_INTERNAL} == False
       version: ^1.10.0
     source:
       registry_url: https://components.espressif.com/

@@ -993,7 +993,7 @@ void player_init(void)
     // Stack RAM noi: task doc ca file /data (SPIFFS). Code chay tu flash (khong XIP PSRAM): doc flash
     // tat cache, task stack PSRAM lam viec do se assert.
     // 6 KB: do (giai ma tu the, MP3 + WAV) dung toi da ~3.3 KB khi giai ma MP3; truoc la 10 KB.
-    if (xTaskCreatePinnedToCoreWithCaps(player_task, "player", 6144, NULL, 5, &s_task, 0,
+    if (xTaskCreatePinnedToCoreWithCaps(player_task, "player", 5120, NULL, 5, &s_task, 0,
                                         MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) != pdPASS) {
         ESP_LOGE(TAG, "task create failed");
         s_task = NULL;

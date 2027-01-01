@@ -1,12 +1,7 @@
 # Hot LVGL render code in IRAM (CONFIG_LV_ATTRIBUTE_FAST_MEM_USE_IRAM=n).
-# Chi giu dung cac vong lap ve tung pixel RGB565 nong nhat tren man hinh (~13 KB IRAM thay vi ~46 KB):
-# blend RGB565 (mau/anh) va mat na bo goc. Cac duong it dung (ARGB8888, box_shadow khong dung,
-# label/rect/grad/math setup) chay tu flash 80 MHz QIO qua 32 KB ICache -> giai phong ~32 KB SRAM noi!
+# Chi giu 2 vong lap blit pixel RGB565 nong nhat trong IRAM (~7 KB thay vi 14.4 KB) -> +7 KB SRAM noi!
 [mapping:board_lvgl_iram]
 archive: liblvgl__lvgl.a
 entries:
-    lv_draw_sw_blend (noflash)
     lv_draw_sw_blend_to_rgb565:lv_draw_sw_blend_color_to_rgb565 (noflash)
     lv_draw_sw_blend_to_rgb565:lv_draw_sw_blend_image_to_rgb565 (noflash)
-    lv_draw_sw_mask:lv_draw_mask_radius (noflash)
-    lv_draw_sw_mask:circ_calc_aa4 (noflash)

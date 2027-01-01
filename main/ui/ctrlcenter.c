@@ -40,28 +40,33 @@
 #define FLICK_V       4
 #define CLOSE_DRAG_PX 50
 #define ANIM_MS       220
-// Bo cuc doc (y, man 320 px): gio 28 pt 14..46, ngay 14 pt 46..62, o 66..106 (nhan 12 pt 108..122),
-// do sang 128..158, am luong 164..194, the nhac (khi phat) 200..254 (nut cao 28), tieu de thong bao 200
-// (256 khi co the nhac), danh sach thong bao toi y=311 (>= 2 hang 18 px), tay nam o 312..316.
-#define TILE_D        40
-#define TILE_GAP      16
-#define TILE_Y        66
-#define N_TILES       4
-#define BRIGHT_Y      128
-#define VOL_Y         164
-#define CARD_Y        200
-#define CARD_H        54
-#define HDR_Y         200
+// Bo cuc Apple iOS 26 Liquid Glass (tuong thich hinh mau: 2 nut kinh tron tren + 1 pill Focus rong giua):
+// gio 24pt + ngay (8..44), 2 orb kinh tron 48x48 (y=50), pill Focus/Im lang 204x44 (y=104),
+// do sang (y=154), am luong (y=190), the nhac / thong bao (y=226..311).
+#define ORB_D         48
+#define ORB_GAP       26
+#define ORB_Y         50
+#define PILL_W        204
+#define PILL_H        44
+#define PILL_Y        104
+#define N_TILES       3
+#define BRIGHT_Y      154
+#define VOL_Y         190
+#define CARD_Y        226
+#define CARD_H        52
+#define HDR_Y         226
 #define HDR_Y_CARD    (CARD_Y + CARD_H + 2)
 #define LIST_BOTTOM   311
 #define ROW_H         19
 
-enum { T_WIFI, T_TORCH, T_LOCK, T_DND };
+enum { T_WIFI, T_LOCK, T_DND };
 
 static lv_obj_t *s_panel;
 static lv_obj_t *s_time;
 static lv_obj_t *s_date;
 static lv_obj_t *s_tiles[N_TILES];
+static lv_obj_t *s_focus_badge;
+static lv_obj_t *s_focus_lbl;
 static lv_obj_t *s_slider;
 static lv_obj_t *s_vslider;
 static lv_obj_t *s_mbox;
@@ -78,7 +83,7 @@ static uint16_t s_prev_lock = 30;
 
 // ---------- Ảnh chụp khi chuyển động ----------
 
-#define PANEL_TINT 140   // phu den ~55 % len hinh nen
+#define PANEL_TINT 76    // phu den nhe ~30% de hinh nen ruc ro xuyen qua cac nut kinh long Apple Liquid Glass
 
 static lv_draw_buf_t *s_snap;
 static lv_obj_t *s_snap_img;
@@ -189,20 +194,38 @@ static void set_panel_y(int32_t y)
 
 static void tile_set(int i, bool on)
 {
-    static int8_t cache[N_TILES] = {-1, -1, -1, -1};
+    static int8_t cache[N_TILES] = {-1, -1, -1};
     if (cache[i] == (int8_t)on) {
         return;
     }
     cache[i] = (int8_t)on;
     lv_obj_t *t = s_tiles[i];
-    lv_obj_set_style_bg_color(t, on ? THEME_ACCENT : lv_color_white(), 0);
-    lv_obj_set_style_bg_opa(t, on ? LV_OPA_COVER : 64, 0);
+    if (i == T_DND) {
+        // Focus / Im lang pill: kinh do ruby khuc xa khi bat, kinh trong suot khi tat
+        lv_obj_set_style_bg_color(t, on ? lv_color_hex(0xD83850) : lv_color_white(), 0);
+        lv_obj_set_style_bg_grad_color(t, on ? lv_color_hex(0x521832) : lv_color_hex(0xA8CCF8), 0);
+        lv_obj_set_style_bg_opa(t, on ? 145 : 48, 0);
+        lv_obj_set_style_border_color(t, on ? lv_color_hex(0xFFD0D8) : lv_color_hex(0xF2F8FF), 0);
+        lv_obj_set_style_border_opa(t, on ? 225 : 180, 0);
+        if (s_focus_badge) {
+            lv_obj_set_style_bg_color(s_focus_badge, on ? lv_color_hex(0xFF453A) : lv_color_white(), 0);
+            lv_obj_set_style_bg_opa(s_focus_badge, on ? 190 : 58, 0);
+        }
+        if (s_focus_lbl) {
+            lv_label_set_text(s_focus_lbl, on ? "Im lặng: Bật" : "Tập trung");
+        }
+    } else {
+        lv_obj_set_style_bg_color(t, on ? lv_color_hex(0x2890FF) : lv_color_white(), 0);
+        lv_obj_set_style_bg_grad_color(t, on ? lv_color_hex(0x0A58C8) : lv_color_hex(0xA8CCF8), 0);
+        lv_obj_set_style_bg_opa(t, on ? 170 : 48, 0);
+        lv_obj_set_style_border_color(t, on ? lv_color_hex(0xC8EAFF) : lv_color_hex(0xF2F8FF), 0);
+        lv_obj_set_style_border_opa(t, on ? 230 : 180, 0);
+    }
 }
 
 static void refresh_tiles(void)
 {
     tile_set(T_WIFI, wifi_mgr_is_enabled());
-    tile_set(T_TORCH, torch_is_on());
     tile_set(T_LOCK, settings_get_autolock_s() != 0);
     tile_set(T_DND, notify_dnd());
 }
@@ -331,12 +354,6 @@ static void tile_cb(lv_event_t *e)
     switch (i) {
     case T_WIFI:
         wifi_mgr_set_enabled(!wifi_mgr_is_enabled());
-        break;
-    case T_TORCH:
-        torch_set(!torch_is_on());
-        if (!torch_is_on()) {
-            lv_slider_set_value(s_slider, settings_get_brightness(), LV_ANIM_OFF);
-        }
         break;
     case T_LOCK: {
         uint16_t cur = settings_get_autolock_s();
@@ -560,10 +577,10 @@ static void panel_cb(lv_event_t *e)
     }
 }
 
-// ---------- Dựng ----------
+// ---------- Dựng (Apple iOS 26 Liquid Glass Control Center) ----------
 
-static const char *const k_tile_sym[N_TILES] = {LV_SYMBOL_WIFI, LV_SYMBOL_CHARGE, LV_SYMBOL_EYE_OPEN, LV_SYMBOL_MUTE};
-static const char *const k_tile_txt[N_TILES] = {"Wi-Fi", "Torch", "Auto-lock", "Silent"};
+static const char *const k_orb_sym[2] = {LV_SYMBOL_WIFI, LV_SYMBOL_EYE_OPEN};
+static const int k_orb_id[2] = {T_WIFI, T_LOCK};
 
 static void build_panel(void)
 {
@@ -596,42 +613,80 @@ static void build_panel(void)
     lv_obj_add_event_cb(s_panel, panel_cb, LV_EVENT_PRESS_LOST, NULL);
 
     s_time = lv_label_create(s_panel);
-    lv_obj_set_style_text_font(s_time, &font_vi_28, 0);
-    lv_obj_set_pos(s_time, 16, 14);
+    lv_obj_set_style_text_font(s_time, &font_vi_20, 0);
+    lv_obj_set_pos(s_time, 18, 10);
     s_date = lv_label_create(s_panel);
     lv_obj_set_style_text_opa(s_date, LV_OPA_80, 0);
-    lv_obj_set_pos(s_date, 18, 46);
+    lv_obj_set_style_text_font(s_date, &font_vi_12, 0);
+    lv_obj_set_pos(s_date, 18, 32);
 
-    const int x0 = (SCR_W - N_TILES * TILE_D - (N_TILES - 1) * TILE_GAP) / 2;
-    for (int i = 0; i < N_TILES; i++) {
-        int x = x0 + i * (TILE_D + TILE_GAP);
+    // Hang 1: 2 nut tron Liquid Glass lon (Wi-Fi & Tu khoa) voi vien Fresnel 2px
+    const int orb_x0 = (SCR_W - 2 * ORB_D - ORB_GAP) / 2;
+    for (int i = 0; i < 2; i++) {
+        int x = orb_x0 + i * (ORB_D + ORB_GAP);
         lv_obj_t *t = lv_obj_create(s_panel);
         lv_obj_remove_style_all(t);
-        lv_obj_set_size(t, TILE_D, TILE_D);
-        lv_obj_set_pos(t, x, TILE_Y);
-        lv_obj_set_style_radius(t, LV_RADIUS_CIRCLE, 0);
-        lv_obj_set_style_transform_scale(t, 235, LV_STATE_PRESSED);   // nhún khi bấm
-        lv_obj_set_style_transform_pivot_x(t, TILE_D / 2, 0);
-        lv_obj_set_style_transform_pivot_y(t, TILE_D / 2, 0);
+        theme_apply_glass_orb(t);
+        lv_obj_set_size(t, ORB_D, ORB_D);
+        lv_obj_set_pos(t, x, ORB_Y);
+        lv_obj_set_style_transform_scale(t, 236, LV_STATE_PRESSED);
+        lv_obj_set_style_transform_pivot_x(t, ORB_D / 2, 0);
+        lv_obj_set_style_transform_pivot_y(t, ORB_D / 2, 0);
         lv_obj_remove_flag(t, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_add_flag(t, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_add_event_cb(t, tile_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        lv_obj_add_event_cb(t, tile_cb, LV_EVENT_CLICKED, (void *)(intptr_t)k_orb_id[i]);
         lv_obj_t *sym = lv_label_create(t);
-        lv_label_set_text(sym, k_tile_sym[i]);
+        lv_label_set_text(sym, k_orb_sym[i]);
         lv_obj_set_style_text_font(sym, &font_vi_20, 0);
+        lv_obj_set_style_text_color(sym, lv_color_white(), 0);
         lv_obj_center(sym);
-        s_tiles[i] = t;
-
-        lv_obj_t *l = lv_label_create(s_panel);
-        lv_label_set_text(l, k_tile_txt[i]);
-        lv_obj_set_width(l, TILE_D + TILE_GAP);
-        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_set_style_text_opa(l, LV_OPA_80, 0);
-        lv_obj_set_style_text_font(l, &font_vi_12, 0);
-        lv_obj_set_pos(l, x - TILE_GAP / 2, TILE_Y + TILE_D + 2);
+        s_tiles[k_orb_id[i]] = t;
     }
 
-    const int sw = SCR_W - 2 * x0;
+    // Hang 2: Nut vien con nhong Focus / Im lang rong (giong y het thanh Focus trong mau Apple Liquid Glass)
+    const int x0 = (SCR_W - PILL_W) / 2;
+    lv_obj_t *fpill = lv_obj_create(s_panel);
+    lv_obj_remove_style_all(fpill);
+    theme_apply_glass_pill(fpill);
+    lv_obj_set_size(fpill, PILL_W, PILL_H);
+    lv_obj_set_pos(fpill, x0, PILL_Y);
+    lv_obj_set_style_pad_hor(fpill, 7, 0);
+    lv_obj_set_style_pad_column(fpill, 10, 0);
+    lv_obj_set_flex_flow(fpill, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(fpill, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_remove_flag(fpill, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(fpill, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(fpill, tile_cb, LV_EVENT_CLICKED, (void *)(intptr_t)T_DND);
+    s_tiles[T_DND] = fpill;
+
+    // Vong tron kinh mo ben trong pill (giong vong tron mat trang trong anh mau)
+    s_focus_badge = lv_obj_create(fpill);
+    lv_obj_remove_style_all(s_focus_badge);
+    lv_obj_set_size(s_focus_badge, 32, 32);
+    lv_obj_set_style_radius(s_focus_badge, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(s_focus_badge, lv_color_white(), 0);
+    lv_obj_set_style_bg_opa(s_focus_badge, 58, 0);
+    lv_obj_set_style_border_color(s_focus_badge, lv_color_white(), 0);
+    lv_obj_set_style_border_width(s_focus_badge, 1, 0);
+    lv_obj_set_style_border_opa(s_focus_badge, 150, 0);
+    lv_obj_remove_flag(s_focus_badge, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *fsym = lv_label_create(s_focus_badge);
+    lv_label_set_text(fsym, LV_SYMBOL_MUTE);
+    lv_obj_set_style_text_color(fsym, lv_color_white(), 0);
+    lv_obj_center(fsym);
+
+    s_focus_lbl = lv_label_create(fpill);
+    lv_label_set_text(s_focus_lbl, "Tập trung");
+    lv_obj_set_flex_grow(s_focus_lbl, 1);
+    lv_obj_set_style_text_color(s_focus_lbl, lv_color_white(), 0);
+
+    lv_obj_t *fchev = lv_label_create(fpill);
+    lv_label_set_text(fchev, LV_SYMBOL_UP);
+    lv_obj_set_style_text_font(fchev, &font_vi_12, 0);
+    lv_obj_set_style_text_opa(fchev, LV_OPA_70, 0);
+    lv_obj_set_style_pad_right(fchev, 6, 0);
+
+    const int sw = PILL_W;
     s_slider = kit_pill_slider(s_panel, sw, LV_SYMBOL_IMAGE, 5, 100);
     lv_obj_set_pos(s_slider, x0, BRIGHT_Y);
     lv_obj_add_event_cb(s_slider, slider_cb, LV_EVENT_VALUE_CHANGED, NULL);

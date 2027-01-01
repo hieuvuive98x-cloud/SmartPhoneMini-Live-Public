@@ -204,7 +204,7 @@ static void analyze(eng_t *e)
 
 static bool led_blocked(void)
 {
-    return torch_is_on() || alerts_ringing();
+    return alerts_ringing();
 }
 
 static void led_set(uint32_t rgb)

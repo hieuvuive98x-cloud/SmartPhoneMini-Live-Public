@@ -167,9 +167,8 @@ static esp_err_t lvgl_init(void)
     lvgl_port_cfg_t port_cfg = ESP_LVGL_PORT_INIT_CONFIG();
     port_cfg.task_priority = 4;
     port_cfg.task_affinity = 1;         // LVGL trên core 1, WiFi/system trên core 0
-    // 8 KB chỉ còn dư ~500 B (chụp snapshot chuyển cảnh + vẽ kính); chạm thật → tràn stack.
-    // Phải ở RAM nội: callback LVGL có ghi NVS/flash (stack PSRAM sẽ abort khi cache tắt).
-    port_cfg.task_stack = 12288;
+    // 10 KB SRAM noi: du du phong >2.5 KB cho chup snapshot chuyen canh & ghi NVS/flash
+    port_cfg.task_stack = 10240;
     port_cfg.timer_period_ms = 5;
     port_cfg.task_max_sleep_ms = 500;
     ESP_RETURN_ON_ERROR(lvgl_port_init(&port_cfg), TAG, "lvgl port");

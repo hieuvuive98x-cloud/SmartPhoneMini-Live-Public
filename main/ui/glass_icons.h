@@ -6,15 +6,9 @@
 
 extern const lv_image_dsc_t glass_ico_settings;
 extern const lv_image_dsc_t glass_ico_clock;
-extern const lv_image_dsc_t glass_ico_calc;
 extern const lv_image_dsc_t glass_ico_weather;
 extern const lv_image_dsc_t glass_ico_notes;
 extern const lv_image_dsc_t glass_ico_calendar;
-extern const lv_image_dsc_t glass_ico_reminders;
-extern const lv_image_dsc_t glass_ico_sketch;
-extern const lv_image_dsc_t glass_ico_flashlight;
-extern const lv_image_dsc_t glass_ico_converter;
-extern const lv_image_dsc_t glass_ico_currency;
 extern const lv_image_dsc_t glass_ico_system;
 extern const lv_image_dsc_t glass_ico_files;
 extern const lv_image_dsc_t glass_ico_music;

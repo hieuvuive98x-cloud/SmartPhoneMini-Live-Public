@@ -35,10 +35,11 @@ typedef struct {
 } palette_t;
 
 static const palette_t k_palettes[THEME_WALLPAPER_COUNT] = {
-    {"Aurora", {{0x1B, 0x2A, 0x6B}, {0x6A, 0x3F, 0xB5}, {0xC2, 0x50, 0x7A}}, {
-        { 18, 205, 165 * 165, 0x38, 0xD0, 0xF0, 150},
-        {222,  48, 150 * 150, 0xFF, 0x6E, 0xC7, 140},
-        {196, 300, 135 * 135, 0xFF, 0x9F, 0x45, 150},
+    // Mac dinh: Cobalt Sky + Crimson Ruby bokeh (tuong phan manh cho hieu ung khuc xa Apple Liquid Glass)
+    {"Aurora", {{0x0C, 0x35, 0x7A}, {0x1A, 0x56, 0xA8}, {0x10, 0x26, 0x58}}, {
+        { 32,  95, 145 * 145, 0xC8, 0x28, 0x3C, 175},
+        {215, 220, 155 * 155, 0xB8, 0x22, 0x38, 165},
+        {135,  32, 130 * 130, 0x3B, 0x9E, 0xFF, 155},
     }},
     {"Ocean", {{0x08, 0x1A, 0x3A}, {0x0E, 0x4F, 0x86}, {0x14, 0x8F, 0x9A}}, {
         { 30,  70, 160 * 160, 0x3A, 0x7B, 0xFF, 140},
@@ -76,6 +77,7 @@ static uint8_t s_wp_idx;
 static lv_style_t s_style_screen;
 static lv_style_t s_style_glass;
 static lv_style_t s_style_glass_pressed;
+static lv_style_t s_style_glass_pill;
 static bool s_inited;
 
 static inline int lerp8(int a, int b, int t256)
@@ -150,20 +152,38 @@ static void styles_init(void)
     lv_style_set_text_color(&s_style_screen, lv_color_white());
     lv_style_set_text_font(&s_style_screen, &font_vi_14);
 
+    // Apple iOS 26 Liquid Glass: nen kinh trong suot co gradient chieu sang + vien Fresnel 2px sang ruc
     lv_style_init(&s_style_glass);
-    lv_style_set_bg_color(&s_style_glass, lv_color_white());
-    lv_style_set_bg_opa(&s_style_glass, 64);              // ~25 %
-    lv_style_set_border_color(&s_style_glass, lv_color_white());
-    lv_style_set_border_width(&s_style_glass, 1);
-    lv_style_set_border_opa(&s_style_glass, 128);         // ~50 %
-    lv_style_set_radius(&s_style_glass, 20);
+    lv_style_set_bg_color(&s_style_glass, lv_color_hex(0xFFFFFF));
+    lv_style_set_bg_grad_color(&s_style_glass, lv_color_hex(0xA8CCF8));
+    lv_style_set_bg_grad_dir(&s_style_glass, LV_GRAD_DIR_VER);
+    lv_style_set_bg_opa(&s_style_glass, 44);              // ~17% kinh trong suot de hinh nen xuyen qua ro
+    lv_style_set_border_color(&s_style_glass, lv_color_hex(0xEEF6FF));
+    lv_style_set_border_width(&s_style_glass, 2);
+    lv_style_set_border_opa(&s_style_glass, 168);         // vien khuc xa sang sac net
+    lv_style_set_radius(&s_style_glass, 22);
     lv_style_set_shadow_width(&s_style_glass, 0);
     lv_style_set_outline_width(&s_style_glass, 0);
     lv_style_set_text_color(&s_style_glass, lv_color_white());
 
     lv_style_init(&s_style_glass_pressed);
-    lv_style_set_bg_opa(&s_style_glass_pressed, 115);     // ~45 %
-    lv_style_set_border_opa(&s_style_glass_pressed, 190); // ~75 %
+    lv_style_set_bg_color(&s_style_glass_pressed, lv_color_white());
+    lv_style_set_bg_opa(&s_style_glass_pressed, 108);     // ~42% loe sang khi cham
+    lv_style_set_border_color(&s_style_glass_pressed, lv_color_white());
+    lv_style_set_border_opa(&s_style_glass_pressed, 235); // vien sang ruc khi cham
+
+    lv_style_init(&s_style_glass_pill);
+    lv_style_set_bg_color(&s_style_glass_pill, lv_color_hex(0xFFFFFF));
+    lv_style_set_bg_grad_color(&s_style_glass_pill, lv_color_hex(0xB4D2FA));
+    lv_style_set_bg_grad_dir(&s_style_glass_pill, LV_GRAD_DIR_VER);
+    lv_style_set_bg_opa(&s_style_glass_pill, 48);
+    lv_style_set_border_color(&s_style_glass_pill, lv_color_hex(0xF2F8FF));
+    lv_style_set_border_width(&s_style_glass_pill, 2);
+    lv_style_set_border_opa(&s_style_glass_pill, 180);
+    lv_style_set_radius(&s_style_glass_pill, LV_RADIUS_CIRCLE);
+    lv_style_set_shadow_width(&s_style_glass_pill, 0);
+    lv_style_set_outline_width(&s_style_glass_pill, 0);
+    lv_style_set_text_color(&s_style_glass_pill, lv_color_white());
 }
 
 void theme_init(void)
@@ -298,6 +318,18 @@ void theme_apply_glass(lv_obj_t *obj)
 void theme_apply_glass_button(lv_obj_t *obj)
 {
     lv_obj_add_style(obj, &s_style_glass, 0);
+    lv_obj_add_style(obj, &s_style_glass_pressed, LV_STATE_PRESSED);
+}
+
+void theme_apply_glass_pill(lv_obj_t *obj)
+{
+    lv_obj_add_style(obj, &s_style_glass_pill, 0);
+    lv_obj_add_style(obj, &s_style_glass_pressed, LV_STATE_PRESSED);
+}
+
+void theme_apply_glass_orb(lv_obj_t *obj)
+{
+    lv_obj_add_style(obj, &s_style_glass_pill, 0);
     lv_obj_add_style(obj, &s_style_glass_pressed, LV_STATE_PRESSED);
 }
 

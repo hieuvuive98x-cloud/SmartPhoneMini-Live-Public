@@ -25,7 +25,7 @@ static const char *TAG = "audio";
 #define AMP_OFF_LEVEL   1
 #define AMP_SETTLE_MS   20
 #define DMA_DESC_NUM    4
-#define DMA_FRAME_NUM   240
+#define DMA_FRAME_NUM   192
 #define OWNER_LEN       16
 #define TONE_RATE       16000
 #define DUPLEX_MIC_GAIN_DB 36.0f   // ES8311 PGA (mic tren bo; 30 dB: dinh ~ -30 dBFS khi noi)

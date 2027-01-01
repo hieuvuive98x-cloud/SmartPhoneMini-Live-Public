@@ -48,8 +48,8 @@
 #define LBL_WRAP  LV_LABEL_LONG_WRAP
 #endif
 
-#define ROW_H           44
-#define ICON_SZ         28
+#define ROW_H           46
+#define ICON_SZ         32
 #define KB_H            144         // ~45 % của 320 px
 #define PW_MIN_LEN      8
 #define SCAN_RETRY_MS   500
@@ -157,11 +157,42 @@ static lv_obj_t *make_card(lv_obj_t *parent)
     lv_obj_t *c = lv_obj_create(parent);
     lv_obj_remove_style_all(c);
     theme_apply_glass(c);
-    lv_obj_set_style_radius(c, 16, 0);
+    lv_obj_set_style_radius(c, 22, 0);
     lv_obj_set_size(c, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
     lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
     return c;
+}
+
+// Vien con nhong Apple Liquid Glass doc lap cho moi muc chinh trong Cai dat (giong thanh Focus)
+static lv_obj_t *make_glass_pill_row(lv_obj_t *parent)
+{
+    lv_obj_t *row = lv_obj_create(parent);
+    lv_obj_remove_style_all(row);
+    theme_apply_glass_pill(row);
+    lv_obj_set_size(row, LV_PCT(100), 48);
+    lv_obj_set_style_pad_left(row, 8, 0);
+    lv_obj_set_style_pad_right(row, 14, 0);
+    lv_obj_set_style_pad_column(row, 10, 0);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
+    return row;
+}
+
+static void style_glass_switch(lv_obj_t *sw)
+{
+    lv_obj_set_size(sw, 48, 28);
+    lv_obj_set_style_bg_color(sw, lv_color_white(), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(sw, 48, LV_PART_MAIN);
+    lv_obj_set_style_border_color(sw, lv_color_hex(0xEEF6FF), LV_PART_MAIN);
+    lv_obj_set_style_border_width(sw, 1, LV_PART_MAIN);
+    lv_obj_set_style_border_opa(sw, 160, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(sw, THEME_GREEN, LV_PART_INDICATOR | LV_STATE_CHECKED);
+    lv_obj_set_style_bg_opa(sw, 210, LV_PART_INDICATOR | LV_STATE_CHECKED);
+    lv_obj_set_style_bg_color(sw, lv_color_white(), LV_PART_KNOB);
+    lv_obj_set_style_bg_opa(sw, LV_OPA_COVER, LV_PART_KNOB);
 }
 
 static lv_obj_t *make_section(lv_obj_t *parent, const char *txt)
@@ -204,12 +235,16 @@ static lv_obj_t *make_row(lv_obj_t *card, bool clickable)
 
 static void make_icon(lv_obj_t *row, const char *sym, lv_color_t color)
 {
+    // Hinh tron kinh long ben trong pill (giong vong tron icon trong thanh Focus)
     lv_obj_t *b = lv_obj_create(row);
     lv_obj_remove_style_all(b);
     lv_obj_set_size(b, ICON_SZ, ICON_SZ);
-    lv_obj_set_style_radius(b, 8, 0);
+    lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(b, color, 0);
-    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_opa(b, 155, 0);
+    lv_obj_set_style_border_color(b, lv_color_hex(0xF0F8FF), 0);
+    lv_obj_set_style_border_width(b, 1, 0);
+    lv_obj_set_style_border_opa(b, 175, 0);
     lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
     lv_obj_t *l = lv_label_create(b);
     lv_label_set_text(l, sym);
@@ -772,13 +807,7 @@ static void open_wifi_page(void)
     make_label(row, "Wi-Fi", true);
     lv_obj_t *sw = lv_switch_create(row);
     s_wifi.sw = sw;
-    lv_obj_set_size(sw, 46, 26);
-    lv_obj_set_style_bg_color(sw, lv_color_white(), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(sw, LV_OPA_30, LV_PART_MAIN);
-    lv_obj_set_style_border_width(sw, 0, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(sw, THEME_GREEN, LV_PART_INDICATOR | LV_STATE_CHECKED);
-    lv_obj_set_style_bg_opa(sw, LV_OPA_COVER, LV_PART_INDICATOR | LV_STATE_CHECKED);
-    lv_obj_set_style_bg_color(sw, lv_color_white(), LV_PART_KNOB);
+    style_glass_switch(sw);
     if (wifi_mgr_is_enabled()) {
         lv_obj_add_state(sw, LV_STATE_CHECKED);
     }
@@ -904,13 +933,7 @@ static void switch_row(lv_obj_t *card, const char *txt, bool on, lv_event_cb_t c
     lv_obj_t *row = make_row(card, false);
     make_label(row, txt, true);
     lv_obj_t *sw = lv_switch_create(row);
-    lv_obj_set_size(sw, 46, 26);
-    lv_obj_set_style_bg_color(sw, lv_color_white(), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(sw, LV_OPA_30, LV_PART_MAIN);
-    lv_obj_set_style_border_width(sw, 0, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(sw, THEME_GREEN, LV_PART_INDICATOR | LV_STATE_CHECKED);
-    lv_obj_set_style_bg_opa(sw, LV_OPA_COVER, LV_PART_INDICATOR | LV_STATE_CHECKED);
-    lv_obj_set_style_bg_color(sw, lv_color_white(), LV_PART_KNOB);
+    style_glass_switch(sw);
     if (on) {
         lv_obj_add_state(sw, LV_STATE_CHECKED);
     }
@@ -946,19 +969,9 @@ static void open_display_page(void)
     lv_obj_set_style_text_opa(s_disp.pct, LV_OPA_70, 0);
     lv_obj_align(s_disp.pct, LV_ALIGN_RIGHT_MID, 0, 0);
 
-    lv_obj_t *sl = lv_slider_create(card);
-    lv_obj_set_width(sl, LV_PCT(100));
-    lv_obj_set_height(sl, 6);
-    lv_slider_set_range(sl, 5, 100);
+    lv_obj_t *sl = kit_pill_slider(card, LV_PCT(100), LV_SYMBOL_IMAGE, 5, 100);
     lv_slider_set_value(sl, br, LV_ANIM_OFF);
-    lv_obj_set_style_bg_color(sl, lv_color_white(), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(sl, LV_OPA_30, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(sl, lv_color_white(), LV_PART_INDICATOR);
-    lv_obj_set_style_bg_opa(sl, LV_OPA_COVER, LV_PART_INDICATOR);
-    lv_obj_set_style_bg_color(sl, lv_color_white(), LV_PART_KNOB);
-    lv_obj_set_style_pad_all(sl, 7, LV_PART_KNOB);
-    lv_obj_set_style_shadow_width(sl, 0, LV_PART_KNOB);
-    lv_obj_set_ext_click_area(sl, 12);
+    lv_obj_set_ext_click_area(sl, 10);
     lv_obj_add_event_cb(sl, brightness_cb, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_add_event_cb(sl, brightness_cb, LV_EVENT_RELEASED, NULL);
     lv_obj_add_event_cb(sl, brightness_cb, LV_EVENT_PRESS_LOST, NULL);
@@ -993,20 +1006,7 @@ static void open_display_page(void)
 
     make_section(content, "TIME");
     card = make_card(content);
-    lv_obj_t *row = make_row(card, false);
-    make_label(row, "24-Hour Time", true);
-    lv_obj_t *sw = lv_switch_create(row);
-    lv_obj_set_size(sw, 46, 26);
-    lv_obj_set_style_bg_color(sw, lv_color_white(), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(sw, LV_OPA_30, LV_PART_MAIN);
-    lv_obj_set_style_border_width(sw, 0, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(sw, THEME_GREEN, LV_PART_INDICATOR | LV_STATE_CHECKED);
-    lv_obj_set_style_bg_opa(sw, LV_OPA_COVER, LV_PART_INDICATOR | LV_STATE_CHECKED);
-    lv_obj_set_style_bg_color(sw, lv_color_white(), LV_PART_KNOB);
-    if (settings_get_24h()) {
-        lv_obj_add_state(sw, LV_STATE_CHECKED);
-    }
-    lv_obj_add_event_cb(sw, h24_cb, LV_EVENT_VALUE_CHANGED, NULL);
+    switch_row(card, "24-Hour Time", settings_get_24h(), h24_cb);
 
     make_section(content, "MUSIC EFFECTS");
     card = make_card(content);
@@ -1095,7 +1095,7 @@ static void open_about_page(void)
     i18n_label_raw(nl, "SMARTPHONEMINI");
     about_row(card, "Version", app->version);
     about_row(card, "Build date", built);
-    about_row(card, "Author", "Xuan.NHT");
+    about_row(card, "Author", "hieu98x");
     lv_obj_t *lrow = make_row(card, true);
     make_label(lrow, "Licenses", true);
     make_chevron(lrow);
@@ -1268,23 +1268,23 @@ static void settings_create(lv_obj_t *content)
     setup_content(content);
 
     lv_obj_set_style_pad_top(content, 10, 0);
-    lv_obj_t *card = make_card(content);
+    lv_obj_set_style_pad_row(content, 10, 0);
 
-    lv_obj_t *row = make_row(card, true);
+    // Cac vien con nhong Apple Liquid Glass noi bat tren hinh nen song
+    lv_obj_t *row = make_glass_pill_row(content);
     make_icon(row, LV_SYMBOL_WIFI, THEME_ACCENT);
     make_label(row, "Wi-Fi", true);
     s_root.wifi_val = make_value(row, "");
     make_chevron(row);
     lv_obj_add_event_cb(row, root_wifi_cb, LV_EVENT_CLICKED, NULL);
 
-    row = make_row(card, true);
+    row = make_glass_pill_row(content);
     make_icon(row, LV_SYMBOL_IMAGE, COL_INDIGO);
     make_label(row, "Display", true);
     make_chevron(row);
     lv_obj_add_event_cb(row, root_display_cb, LV_EVENT_CLICKED, NULL);
 
-
-    row = make_row(card, true);
+    row = make_glass_pill_row(content);
     make_icon(row, LV_SYMBOL_KEYBOARD, THEME_GREEN);
     make_label(row, "Language", true);
     lv_obj_t *lv = make_value(row, "");
@@ -1292,7 +1292,7 @@ static void settings_create(lv_obj_t *content)
     make_chevron(row);
     lv_obj_add_event_cb(row, root_lang_cb, LV_EVENT_CLICKED, NULL);
 
-    row = make_row(card, true);
+    row = make_glass_pill_row(content);
     make_icon(row, LV_SYMBOL_LIST, COL_GRAY);
     make_label(row, "About", true);
     make_chevron(row);

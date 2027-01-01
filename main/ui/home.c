@@ -218,10 +218,9 @@ static void build_grid(void)
 static void build_dock(void)
 {
     s_dock = plain_obj(s_scr);
-    theme_apply_glass(s_dock);
-    lv_obj_set_style_radius(s_dock, 24, 0);
-    lv_obj_set_style_bg_opa(s_dock, 52, 0);
-    lv_obj_set_style_border_opa(s_dock, 140, 0);
+    theme_apply_glass_pill(s_dock);
+    lv_obj_set_style_bg_opa(s_dock, 44, 0);
+    lv_obj_set_style_border_opa(s_dock, 175, 0);
     lv_obj_set_size(s_dock, DOCK_W, DOCK_H);
     lv_obj_set_pos(s_dock, DOCK_X, DOCK_Y);
 
@@ -233,7 +232,7 @@ static void build_dock(void)
             continue;
         }
         int32_t cx = gap + ICON_SZ / 2 + i * (ICON_SZ + gap);
-        create_icon(s_dock, app_dock[i], cx - 1, top - 1, false);
+        create_icon(s_dock, app_dock[i], cx - 2, top - 2, false);
     }
 }
 

@@ -16,7 +16,6 @@
 #include "freertos/task.h"
 #include "lvgl.h"
 #include "apps/notes_store.h"
-#include "apps/sketch_store.h"
 
 static const char *TAG = "sdstore";
 
@@ -340,14 +339,11 @@ static void run_once(sdstore_stats_t *st)
     memset(st, 0, sizeof(*st));
     st->card = sdcard_present();
     st->notes = notes_store_migrate(&st->notes_left, &st->notes_found);
-    st->sketches = sketch_migrate(&st->sketches_left, &st->sketches_found);
     st->lays = st->card ? migrate_lays() : 0;
     uint16_t nm = notes_store_list();
     for (int i = 0; i < NOTES_MAX; i++) {
         st->notes_listed += (nm >> i) & 1;
     }
-    int ids[SKETCH_MAX];
-    st->sketches_listed = sketch_list(ids, SKETCH_MAX);
 }
 
 static void mig_task(void *arg)

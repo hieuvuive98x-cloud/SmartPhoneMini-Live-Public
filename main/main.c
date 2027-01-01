@@ -111,9 +111,16 @@ void app_main(void)
         ESP_LOGE(TAG, "sdcard_init: %s", esp_err_to_name(err));
     }
 
-    // Ghi chu / ban ve con o noi bo -> chuyen nen len the (task RAM noi, khong chan UI)
+    // Ghi chu con o noi bo -> chuyen nen len the (task RAM noi, khong chan UI)
     sdstore_init();
     player_init();
     glive_bg_init();
 
+    size_t ifree = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+    size_t itot = heap_caps_get_total_size(MALLOC_CAP_INTERNAL);
+    size_t pfree = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+    ESP_LOGI(TAG, "boot mem: SRAM free=%u/%u KB (used %u%%), PSRAM free=%u KB",
+             (unsigned)(ifree / 1024), (unsigned)(itot / 1024),
+             itot ? (unsigned)(((itot - ifree) * 100u) / itot) : 0u,
+             (unsigned)(pfree / 1024));
 }

@@ -1,12 +1,11 @@
 
-# Tu danh thuc (app Tro ly): "Hi ESP", "Alexa", "Jarvis" - dong goi 3 model WakeNet9 vao srmodels.bin va
-# nhung vao anh app (khong dung phan vung "model": khong doi partitions.csv). Nap bang srmodel_load().
-# Doi danh sach model -> doi ten thu muc XZ_SR_OUT de dong goi lai.
-set(XZ_WN_MODELS wn9_hiesp wn9_alexa wn9_jarvis_tts)
+# Tu danh thuc (app Tro ly): chi giu "Jarvis" (wn9_jarvis_tts) - dong goi vao srmodels.bin
+# (giam ~600 KB Flash, ~660 KB PSRAM, ~3.5 KB SRAM noi va giam 3x CPU so voi 3 model).
+set(XZ_WN_MODELS wn9_jarvis_tts)
 set(XZ_SRMODELS "")
 if(NOT CMAKE_BUILD_EARLY_EXPANSION)
     set(XZ_SR_DIR "${CMAKE_SOURCE_DIR}/managed_components/espressif__esp-sr")
-    set(XZ_SR_OUT "${CMAKE_BINARY_DIR}/xz_srmodels3")
+    set(XZ_SR_OUT "${CMAKE_BINARY_DIR}/xz_srmodels_jarvis")
     if(EXISTS "${XZ_SR_DIR}/model/pack_model.py")
         if(NOT EXISTS "${XZ_SR_OUT}/srmodels.bin")
             file(REMOVE_RECURSE "${XZ_SR_OUT}")
@@ -52,21 +51,12 @@ set(MAIN_SRCS
     "ui/idle.c"
     "apps/apps.c"
     "apps/app_settings.c"
-    "apps/app_calc.c"
     "apps/app_clock.c"
     "apps/app_weather.c"
     "apps/app_notes.c"
     "apps/app_calendar.c"
-    "apps/app_flashlight.c"
     "apps/app_system.c"
-    "apps/reminders_model.c"
-    "apps/app_reminders.c"
-    "apps/sketch_store.c"
     "apps/notes_store.c"
-    "apps/app_sketch.c"
-    "apps/units.c"
-    "apps/app_converter.c"
-    "apps/app_currency.c"
     "apps/app_files.c"
     "apps/app_music.c"
     "apps/music_viz.c"

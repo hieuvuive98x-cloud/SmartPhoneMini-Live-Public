@@ -25,16 +25,14 @@ extern const uint8_t srmodels_start[] asm("_binary_srmodels_bin_start");
 
 #define RESET_MS     1500
 #define STRICT_DELTA 0.12f   // them vao nguong khi dang phat tra loi
-#define MAX_WN       3
+#define MAX_WN       1
 
-// tu khoa tim model trong srmodels.bin -> ten gui may chu
+// Chi giu tu danh thuc Jarvis (tiet kiem SRAM/PSRAM/Flash)
 static const struct {
     const char *key;
     const char *word;
 } k_words[MAX_WN] = {
     {"jarvis", "Jarvis"},
-    {"alexa", "Alexa"},
-    {"hiesp", "Hi ESP"},
 };
 
 typedef struct {
@@ -172,7 +170,7 @@ float ww_gain_db(ww_t *w)
 
 bool ww_mentions(const char *text)
 {
-    static const char *const names[] = {"jarvis", "javis", "alexa", "esp"};
+    static const char *const names[] = {"jarvis", "javis"};
     for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
         if (strcasestr(text, names[i])) {
             return true;

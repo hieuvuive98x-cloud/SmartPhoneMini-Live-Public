@@ -32,8 +32,10 @@ void theme_init(void);                         // tạo style dùng chung + sinh
 const lv_image_dsc_t *theme_wallpaper(void);   // NULL nếu không cấp phát được (khi đó screen dùng nền gradient)
 // Hinh nen da phu den `opa` (tinh san trong PSRAM, tu tinh lai khi doi hinh nen). NULL neu khong co.
 const lv_image_dsc_t *theme_wallpaper_dim(uint8_t opa);
-void theme_apply_glass(lv_obj_t *obj);         // style glass: bg trắng opa ~25%, border 1px trắng opa ~50%, radius 20, không shadow
-void theme_apply_glass_button(lv_obj_t *obj);  // như glass + trạng thái PRESSED opa cao hơn
+void theme_apply_glass(lv_obj_t *obj);         // Apple Liquid Glass card: sheen trong suot + vien Fresnel sang 2px + radius 22
+void theme_apply_glass_button(lv_obj_t *obj);  // như glass + trạng thái PRESSED sáng hơn
+void theme_apply_glass_pill(lv_obj_t *obj);    // Capsule pill kính lỏng (LV_RADIUS_CIRCLE + viền Fresnel 2px)
+void theme_apply_glass_orb(lv_obj_t *obj);     // Nút tròn kính lỏng (LV_RADIUS_CIRCLE + viền Fresnel 2px + nhún nhẹ)
 lv_obj_t *theme_create_screen(void);           // screen có hình nền (lv_image) ở lớp dưới cùng, không cuộn
 
 // Tiện ích: thêm hình nền (lv_image 240x320 tại 0,0, không clickable) làm con của parent.
